@@ -94,7 +94,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     <h2>Base map</h2>
     <select id="baseMap" aria-label="Base map" style="width:100%"><option value="streets">Streets</option><option value="dark">Streets (dark)</option><option value="topo">Topographic</option><option value="hybrid">Satellite with roads</option><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select>
     <h2>Go to</h2>
-    <div class="row" id="goto"><button data-jump="43.62,-116.40,11">Treasure Valley</button><button data-jump="47.61,-122.33,12">Seattle</button><button data-jump="47.67,-122.12,13">Redmond</button></div>
+    <div class="row" id="goto"><button data-jump="43.62,-116.40,11">Treasure Valley</button><button data-jump="47.61,-122.33,12">Seattle</button><button data-jump="47.67,-122.12,13">Redmond</button><button data-jump="47.45,-122.25,10">King County</button></div>
     <h2>Live layers</h2>
 
     <div class="layer">
@@ -264,6 +264,44 @@ const CRIME_SOURCES = [
         (a, lat, lng) => out.push({lat, lng, city:'Redmond', type:CAT[a.WebType] || 'Other', group:a.WebSubType, desc:a.OffenseDescription, addr:a.FilteredAddress, when:a.DateTimeReported, sev:'', area:''}), 'Redmond');
       return out;
     } },
+  { id:'kcso', name:'King County Sheriff', box:[[47.08,-122.54],[47.78,-121.06]],
+    async load(days){
+      const PERSON = /^(09[ABC]|100|11[ABCD]|13[ABC]|36[AB]|64[AB])$/, SOCIETY = /^(35[AB]|39[ABCD]|370|40[ABC]|520|720|90[BCDEFGHJ])$/;
+      const raw = [];
+      for (let offset = 0; offset < 100000; offset += 50000) {
+        const q = new URLSearchParams({'$select':'incident_datetime,nibrs_code,nibrs_code_name,block_address,city,zip,district', '$where':`incident_datetime >= '${sinceDate(days)}' AND block_address IS NOT NULL`, '$order':'id', '$limit':50000, '$offset':offset});
+        const r = await fetch('https://data.kingcounty.gov/resource/4kmt-kfqf.json?' + q);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json(); raw.push(...j);
+        if (j.length < 50000) break;
+      }
+      const addrOf = a => `${String(a.block_address).replace(/\s+block\s+(of\s+)?/i, ' ')}, ${a.city || ''}, WA ${a.zip || ''}`.trim();
+      const geo = store.get('geo-kc', {});
+      const need = [...new Set(raw.map(addrOf))].filter(k => !(k in geo));
+      const GC = 'https://gismaps.kingcounty.gov/arcgis/rest/services/Address/Composite_locator/GeocodeServer/geocodeAddresses';
+      for (let i = 0; i < need.length; i += 500) {
+        $('st-crime').textContent = `Placing King County reports on the map… ${i.toLocaleString()} of ${need.length.toLocaleString()} addresses`;
+        const chunk = need.slice(i, i + 500);
+        const body = new URLSearchParams({addresses: JSON.stringify({records: chunk.map((s, k) => ({attributes:{OBJECTID:k + 1, SingleLine:s}}))}), outSR:'4326', f:'json'});
+        try {
+          const j = await (await fetch(GC, {method:'POST', body})).json();
+          for (const c of chunk) geo[c] = 0;
+          for (const l of j.locations || []) {
+            const k = (l.attributes && l.attributes.ResultID) - 1;
+            if (chunk[k] && l.location && l.score >= 80) geo[chunk[k]] = [+l.location.y.toFixed(5), +l.location.x.toFixed(5)];
+          }
+        } catch(e) { /* leave this chunk for next time */ }
+      }
+      store.set('geo-kc', geo);
+      const out = [];
+      for (const a of raw) {
+        const p = geo[addrOf(a)];
+        if (!p) continue;
+        const code = String(a.nibrs_code || '').toUpperCase();
+        out.push({lat:p[0], lng:p[1], city:titleCase(a.city || 'King County'), type:PERSON.test(code) ? 'Person' : SOCIETY.test(code) ? 'Society' : code === '90Z' ? 'Other' : 'Property', group:a.nibrs_code_name, desc:'', addr:a.block_address, when:a.incident_datetime ? Date.parse(a.incident_datetime) : null, sev:'', area:a.district ? String(a.district).replace(/^District\s*/i, 'district ') : ''});
+      }
+      return out;
+    } },
 ];
 const crimeData = {};   // id -> {days, at, rows}
 const crimeBusy = {};
@@ -343,7 +381,7 @@ function drawHot(rows){
     const street = Object.entries(b.st).sort((x,y) => y[1] - x[1])[0]?.[0] || '';
     const label = b.area ? `${b.city} ${b.area}${street ? ' · near ' + street : ''}` : `${b.city} · ${street || 'area'}`;
     return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>${esc(label)}</b><em>${b.n}</em></button>`;
-  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, Seattle or Redmond.</p>';
+  }).join('') || '<p class="note">No crime reports in view. Pan to Boise or King County, WA.</p>';
 }
 $('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 15); });
 $('crimeDays').onchange = () => loadCrime(false);
