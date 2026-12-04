@@ -224,7 +224,7 @@ async function arcgisPages(url, where, fields, onRow, label){
   }
 }
 const titleCase = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-const streetOf = a => String(a || '').replace(/^\d+\s*(xx\s*)?block (of )?/i, '').replace(/^\d+\s+/, '').trim();
+const streetOf = a => String(a || '').replace(/^\d+\s*(xx\s*)?block (of )?/i, '').trim();
 
 const CRIME_SOURCES = [
   { id:'boise', name:'Boise', box:[[43.45,-116.45],[43.75,-116.05]],
