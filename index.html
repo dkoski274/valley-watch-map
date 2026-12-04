@@ -198,6 +198,7 @@ function setBase(name){
 $('baseMap').value = store.get('base', dark ? 'dark' : 'streets');
 $('baseMap').onchange = () => setBase($('baseMap').value);
 setBase($('baseMap').value);
+window.vwMap = map;
 map.on('moveend', () => { const c = map.getCenter(); store.set('view', {c:[c.lat, c.lng], z:map.getZoom()}); });
 
 /* ---------- crime (Boise PD) ---------- */
@@ -264,7 +265,7 @@ function drawCrime(){
   }).join('') || '<p class="note">No reports in this window.</p>';
   $('st-crime').textContent = `${rows.length.toLocaleString()} reports in Boise · updated ${$('st-crime').dataset.at || hhmm(new Date())}`;
 }
-$('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 14); });
+$('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 15); });
 $('crimeDays').onchange = () => loadCrime(false);
 $('crimeType').onchange = drawCrime;
 const PIN_ZOOM = 15;
@@ -317,7 +318,8 @@ async function loadAir(){
   const la = c.lat.toFixed(3), lo = c.lng.toFixed(3);
   $('airLink').href = `https://globe.adsb.lol/?lat=${la}&lon=${lo}&zoom=${Math.min(13, map.getZoom())}`;
   const relay = store.get('relay', '');
-  const urls = relay ? [`${relay}/point/${la}/${lo}/${nm}`] : [`https://api.adsb.lol/v2/point/${la}/${lo}/${nm}`];
+  if (!relay) { $('st-air').textContent = 'Needs a relay, see setup below'; return; }
+  const urls = [`${relay}/point/${la}/${lo}/${nm}`];
   let list = null;
   for (const u of urls) { try { const r = await fetch(u); if (r.ok) { list = (await r.json()).ac || []; break; } } catch(e){} }
   if (!list) { $('st-air').textContent = relay ? 'Relay not answering, retrying' : 'Needs a relay, see setup below'; return; }
