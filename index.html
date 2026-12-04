@@ -28,7 +28,7 @@ body{font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;color:var(--ink);backg
 .wxnow{font-size:13px;color:var(--mute);white-space:nowrap}
 .body{overflow-y:auto;padding:6px 14px 14px}
 .grab{display:none}
-@media(max-width:759px){.grab{display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0;border:0;padding:0}}
+@media(max-width:759px){.grab{display:block;width:100%;height:22px;min-height:0;border:0;padding:0;background:transparent;position:relative}.grab::after{content:"";position:absolute;left:50%;top:9px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--mute);opacity:.5}}
 h2{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
 .layer{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .layer:last-child{border-bottom:0}
@@ -84,6 +84,8 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
   <button class="grab" id="grab" aria-label="Expand or collapse panel"></button>
   <div class="head"><h1>Valley Watch</h1><span class="wxnow" id="wxnow">Loading weather…</span></div>
   <div class="body">
+    <h2>Base map</h2>
+    <select id="baseMap" aria-label="Base map" style="width:100%"><option value="streets">Streets</option><option value="dark">Dark</option><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select>
     <h2>Live layers</h2>
 
     <div class="layer">
@@ -155,10 +157,29 @@ const view = store.get('view', {c:[43.62,-116.40], z:11});
 const map = L.map('map', {zoomControl:false, attributionControl:true}).setView(view.c, view.z);
 L.control.zoom({position:'bottomright'}).addTo(map);
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark?'dark_all':'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {
-  maxZoom: 19, subdomains:'abcd',
-  attribution: '&copy; OpenStreetMap &copy; CARTO'
-}).addTo(map);
+map.createPane('base'); map.getPane('base').style.zIndex = 150;
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const esri = (svc, opts={}) => L.tileLayer(ESRI + svc + '/MapServer/tile/{z}/{y}/{x}', {pane:'base', maxZoom:19, maxNativeZoom:svc.startsWith('Canvas')?16:19, attribution:'Tiles &copy; Esri', ...opts});
+const osm = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {pane:'base', maxZoom:19, attribution:'&copy; OpenStreetMap contributors'});
+const BASES = {
+  streets: () => esri('World_Street_Map'),
+  dark: () => L.layerGroup([esri('Canvas/World_Dark_Gray_Base'), esri('Canvas/World_Dark_Gray_Reference')]),
+  satellite: () => L.layerGroup([esri('World_Imagery'), esri('Reference/World_Boundaries_and_Places')]),
+  osm
+};
+let base = null, baseErrors = 0;
+function setBase(name){
+  if (base) map.removeLayer(base);
+  base = (BASES[name] || BASES.streets)();
+  baseErrors = 0;
+  const watch = l => l.on && l.on('tileerror', () => { if (++baseErrors === 6 && name !== 'osm') { toast('Map tiles failed, switching to OpenStreetMap'); $('baseMap').value = 'osm'; setBase('osm'); } });
+  base.eachLayer ? base.eachLayer(watch) : watch(base);
+  base.addTo(map);
+  store.set('base', name);
+}
+$('baseMap').value = store.get('base', dark ? 'dark' : 'streets');
+$('baseMap').onchange = () => setBase($('baseMap').value);
+setBase($('baseMap').value);
 map.on('moveend', () => { const c = map.getCenter(); store.set('view', {c:[c.lat, c.lng], z:map.getZoom()}); });
 
 /* ---------- crime (Boise PD) ---------- */
@@ -270,9 +291,21 @@ async function loadWx(){
   radar.setUrl(radarUrl());
   try {
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(3)}&longitude=${c.lng.toFixed(3)}&current=temperature_2m,weather_code,wind_speed_10m&temperature_unit=fahrenheit&wind_speed_unit=mph`);
-    const j = await r.json(), cur = j.current;
+    if (!r.ok) throw new Error('open-meteo ' + r.status);
+    const cur = (await r.json()).current;
+    if (!cur || cur.temperature_2m == null) throw new Error('no data');
     $('wxnow').textContent = `${Math.round(cur.temperature_2m)}°F · ${WX[cur.weather_code] || ''} · ${Math.round(cur.wind_speed_10m)} mph`;
-  } catch(e) { $('wxnow').textContent = 'Weather unavailable'; }
+  } catch(e) {
+    try { // fallback: nearest National Weather Service station
+      const geo = {headers:{Accept:'application/geo+json'}};
+      const pt = await (await fetch(`https://api.weather.gov/points/${c.lat.toFixed(4)},${c.lng.toFixed(4)}`, geo)).json();
+      const st = await (await fetch(pt.properties.observationStations, geo)).json();
+      const ob = (await (await fetch(st.features[0].id + '/observations/latest', geo)).json()).properties;
+      const f = ob.temperature.value == null ? '—' : Math.round(ob.temperature.value * 9/5 + 32);
+      const w = ob.windSpeed.value == null ? '' : ` · ${Math.round(ob.windSpeed.value / 1.609)} mph`;
+      $('wxnow').textContent = `${f}°F · ${ob.textDescription || ''}${w}`;
+    } catch(e2) { $('wxnow').textContent = 'Weather unavailable'; }
+  }
   try {
     const r = await fetch(`https://api.weather.gov/alerts/active?point=${c.lat.toFixed(3)},${c.lng.toFixed(3)}`, {headers:{Accept:'application/geo+json'}});
     const j = await r.json();
