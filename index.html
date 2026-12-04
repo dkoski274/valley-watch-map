@@ -69,6 +69,13 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .leaflet-popup-content{font:14px/1.4 "Hanken Grotesk",sans-serif;margin:10px 12px}
 .pp b{display:block;font-size:15px}
 .pp form{display:grid;gap:6px;min-width:200px}
+.cpin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);color:#fff;font:700 11px/22px "Hanken Grotesk",sans-serif;text-align:center}
+.crimepop ul{list-style:none;margin:8px 0 0;padding:0;max-height:240px;overflow-y:auto;display:grid;gap:8px}
+.crimepop li{display:grid;grid-template-columns:10px 1fr;gap:8px;align-items:start}
+.crimepop li b{font-size:14px;display:block}
+.crimepop li small{display:block;color:#5d6672;font-size:12px}
+.crimepop .cdot{width:10px;height:10px;border-radius:50%;margin-top:5px}
+.crimepop .note{display:block;margin:2px 0 0}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -98,7 +105,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <select id="crimeDays" aria-label="Time window"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option></select>
         <select id="crimeType" aria-label="Crime type"><option value="">All types</option><option>Person</option><option>Property</option><option>Society</option></select>
       </div>
-      <label class="row"><input type="checkbox" id="crimeDots"> Show individual reports</label>
+      <p class="note" style="margin:0">Zoom in close and the heat turns into pins. Tap a pin to see what was reported there.</p>
       <div><h2 style="margin-top:4px">Highest-crime districts</h2><div class="hot" id="hot"></div></div>
     </div>
 
@@ -241,14 +248,11 @@ function drawCrime(){
   const type = $('crimeType').value;
   const rows = type ? crimeRows.filter(r => r.CrimeType === type) : crimeRows;
   crimeHeat.setLatLngs(rows.map(r => [r.lat, r.lng, r.CrimeType === 'Person' ? 1 : .6]));
-  crimeDots.clearLayers();
-  if ($('crimeDots').checked) {
-    for (const r of rows.slice(-4000)) {
-      L.circleMarker([r.lat, r.lng], {radius:4, weight:1, color:'#fff', fillColor:r.CrimeType==='Person'?'#a3002e':'#ff3d71', fillOpacity:.9})
-        .bindPopup(`<div class="pp"><b>${esc(r.CrimeCodeGroup)}</b>${esc(r.ChargeDescription)}<br>${esc(r.IncidentAddress)}<br>${r.OccurredDateTime ? esc(new Date(r.OccurredDateTime).toLocaleString()) : ''}${r.Severity ? ' · '+esc(r.Severity) : ''}</div>`)
-        .addTo(crimeDots);
-    }
-  }
+  const g = new Map();
+  for (const r of rows) { const k = r.lat.toFixed(5) + ',' + r.lng.toFixed(5); (g.get(k) || g.set(k, []).get(k)).push(r); }
+  pinBounds = null;
+  crimeSpots = [...g.values()].map(list => ({lat:list[0].lat, lng:list[0].lng, list:list.sort((a,b) => (b.OccurredDateTime||0) - (a.OccurredDateTime||0))}));
+  crimeMode();
   // hot districts
   const by = {};
   for (const r of rows) { const d = r.District ?? '?'; (by[d] ||= {n:0, la:0, lo:0, addr:{}}); const b = by[d]; b.n++; b.la += r.lat; b.lo += r.lng; b.addr[r.IncidentAddress] = (b.addr[r.IncidentAddress]||0)+1; }
@@ -263,7 +267,42 @@ function drawCrime(){
 $('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 14); });
 $('crimeDays').onchange = () => loadCrime(false);
 $('crimeType').onchange = drawCrime;
-$('crimeDots').onchange = () => { drawCrime(); toggle('crime'); };
+const PIN_ZOOM = 15;
+const TYPE_COLOR = {Person:'#a3002e', Property:'#ff3d71', Society:'#d97706'};
+const RANK = {Person:3, Property:2, Society:1};
+let crimeSpots = [], pinBounds = null;
+const crimeIcon = (col, n) => L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13], popupAnchor:[0,-12],
+  html:`<div class="cpin" style="background:${col}">${n > 1 ? (n > 99 ? '99+' : n) : ''}</div>`});
+function crimePopup(s){
+  const head = s.list[0].IncidentAddress ? esc(s.list[0].IncidentAddress.replace(' BLOCK ', ' block of ').toLowerCase()) : 'This location';
+  const items = s.list.slice(0, 30).map(r => {
+    const d = r.OccurredDateTime ? new Date(r.OccurredDateTime) : null;
+    const when = d ? d.toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'}) + ', ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : 'Date not listed';
+    return `<li><span class="cdot" style="background:${TYPE_COLOR[r.CrimeType] || '#888'}"></span><div><b>${esc(r.CrimeCodeGroup || r.CrimeType || 'Report')}</b>${esc((r.ChargeDescription || '').toLowerCase())}<small>${esc(when)}${r.Severity ? ' · ' + esc(r.Severity) : ''}</small></div></li>`;
+  }).join('');
+  const more = s.list.length > 30 ? `<p class="note">and ${s.list.length - 30} more</p>` : '';
+  return `<div class="pp crimepop"><b>${head}</b><span class="note">${s.list.length} report${s.list.length > 1 ? 's' : ''} in this window</span><ul>${items}</ul>${more}</div>`;
+}
+function renderPins(force){
+  if (!force && pinBounds && map.hasLayer(crimeDots) && pinBounds.contains(map.getBounds())) return;
+  crimeDots.clearLayers();
+  const b = pinBounds = map.getBounds().pad(0.3);
+  let n = 0;
+  for (const s of crimeSpots) {
+    if (!b.contains([s.lat, s.lng])) continue;
+    if (++n > 1500) break;
+    const top = s.list.reduce((a, r) => (RANK[r.CrimeType] || 0) > (RANK[a.CrimeType] || 0) ? r : a, s.list[0]);
+    L.marker([s.lat, s.lng], {icon:crimeIcon(TYPE_COLOR[top.CrimeType] || '#888', s.list.length)})
+      .bindPopup(() => crimePopup(s), {maxWidth:300, autoPanPaddingTopLeft:[20,60]})
+      .addTo(crimeDots);
+  }
+}
+function crimeMode(){
+  if (!$('t-crime').checked) return;
+  if (map.getZoom() >= PIN_ZOOM) { map.removeLayer(crimeHeat); renderPins(); crimeDots.addTo(map); }
+  else { map.removeLayer(crimeDots); crimeDots.clearLayers(); pinBounds = null; crimeHeat.addTo(map); }
+}
+map.on('zoomend moveend', () => { if (map.getZoom() >= PIN_ZOOM || map.hasLayer(crimeDots)) crimeMode(); });
 
 /* ---------- aircraft ---------- */
 const airLayer = L.layerGroup();
@@ -369,7 +408,7 @@ function toggle(name){
   store.set('on-'+name, on);
   if (name === 'crime') {
     $('sub-crime').hidden = !on;
-    if (on) { crimeHeat.addTo(map); if ($('crimeDots').checked) crimeDots.addTo(map); else map.removeLayer(crimeDots); if (!crimeRows.length) loadCrime(false); every('crime', () => loadCrime(false), 30*6e4); }
+    if (on) { crimeMode(); if (!crimeRows.length) loadCrime(false); every('crime', () => loadCrime(false), 30*6e4); }
     else { map.removeLayer(crimeHeat); map.removeLayer(crimeDots); stop('crime'); $('st-crime').textContent = 'Off'; }
   }
   if (name === 'air') {
