@@ -93,6 +93,8 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
   <div class="body">
     <h2>Base map</h2>
     <select id="baseMap" aria-label="Base map" style="width:100%"><option value="streets">Streets</option><option value="dark">Streets (dark)</option><option value="topo">Topographic</option><option value="hybrid">Satellite with roads</option><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select>
+    <h2>Go to</h2>
+    <div class="row" id="goto"><button data-jump="43.62,-116.40,11">Treasure Valley</button><button data-jump="47.61,-122.33,12">Seattle</button><button data-jump="47.67,-122.12,13">Redmond</button></div>
     <h2>Live layers</h2>
 
     <div class="layer">
@@ -103,10 +105,10 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     <div class="sub" id="sub-crime">
       <div class="row">
         <select id="crimeDays" aria-label="Time window"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option></select>
-        <select id="crimeType" aria-label="Crime type"><option value="">All types</option><option>Person</option><option>Property</option><option>Society</option></select>
+        <select id="crimeType" aria-label="Crime type"><option value="">All types</option><option value="Person">Against people</option><option value="Property">Property</option><option value="Society">Society (drugs, weapons, DUI)</option></select>
       </div>
       <p class="note" style="margin:0">Zoom in close and the heat turns into pins. Tap a pin to see what was reported there.</p>
-      <div><h2 style="margin-top:4px">Highest-crime districts</h2><div class="hot" id="hot"></div></div>
+      <div><h2 style="margin-top:4px">Highest-crime areas in view</h2><div class="hot" id="hot"></div></div>
     </div>
 
     <div class="layer">
@@ -201,85 +203,166 @@ setBase($('baseMap').value);
 window.vwMap = map;
 map.on('moveend', () => { const c = map.getCenter(); store.set('view', {c:[c.lat, c.lng], z:map.getZoom()}); });
 
-/* ---------- crime (Boise PD) ---------- */
-const CRIME_URL = 'https://services1.arcgis.com/WHM6qC35aMtyAAlN/ArcGIS/rest/services/BPD_Crimes_Public/FeatureServer/0/query';
+/* ---------- crime (multi-city) ---------- */
 const crimeHeat = L.heatLayer([], {radius:18, blur:20, maxZoom:15, minOpacity:.35, gradient:{.2:'#ffd1dc',.45:'#ff8fab',.7:'#ff3d71',1:'#a3002e'}});
 const crimeDots = L.layerGroup();
 let crimeRows = [];
+const sinceDate = days => new Date(Date.now() - days*864e5).toISOString().slice(0,10);
 
-async function fetchCrime(days){
-  const since = new Date(Date.now() - days*864e5).toISOString().slice(0,10);
-  const where = `ReportedDate >= TIMESTAMP '${since} 00:00:00'`;
-  const fields = 'CrimeCodeGroup,CrimeType,ChargeDescription,IncidentAddress,OccurredDateTime,Severity,District';
-  let out = [], offset = 0;
-  while (offset < 30000) {
+async function arcgisPages(url, where, fields, onRow, label){
+  let n = 0, offset = 0;
+  while (offset < 60000) {
     const q = new URLSearchParams({where, outFields:fields, returnGeometry:'true', outSR:'4326', f:'json', resultOffset:offset, resultRecordCount:2000, orderByFields:'OBJECTID'});
-    const r = await fetch(CRIME_URL + '?' + q);
-    if (!r.ok) throw new Error('HTTP '+r.status);
+    const r = await fetch(url + '?' + q);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     if (j.error) throw new Error(j.error.message || 'query failed');
-    for (const f of j.features || []) if (f.geometry && isFinite(f.geometry.y)) out.push({...f.attributes, lat:f.geometry.y, lng:f.geometry.x});
-    $('st-crime').textContent = `Loading… ${out.length.toLocaleString()} reports`;
-    if (!j.exceededTransferLimit) break;
-    offset += (j.features || []).length || 2000;
+    for (const f of j.features || []) if (f.geometry && isFinite(f.geometry.y)) { onRow(f.attributes, f.geometry.y, f.geometry.x); n++; }
+    $('st-crime').textContent = `Loading ${label}… ${n.toLocaleString()} reports`;
+    if (!j.exceededTransferLimit || !(j.features || []).length) break;
+    offset += j.features.length;
   }
-  return out;
 }
+const titleCase = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+const streetOf = a => String(a || '').replace(/^\d+\s*(xx\s*)?block (of )?/i, '').replace(/^\d+\s+/, '').trim();
 
+const CRIME_SOURCES = [
+  { id:'boise', name:'Boise', box:[[43.45,-116.45],[43.75,-116.05]],
+    async load(days){
+      const out = [];
+      await arcgisPages('https://services1.arcgis.com/WHM6qC35aMtyAAlN/ArcGIS/rest/services/BPD_Crimes_Public/FeatureServer/0/query',
+        `ReportedDate >= TIMESTAMP '${sinceDate(days)} 00:00:00'`,
+        'CrimeCodeGroup,CrimeType,ChargeDescription,IncidentAddress,OccurredDateTime,Severity,District',
+        (a, lat, lng) => out.push({lat, lng, city:'Boise', type:a.CrimeType || 'Other', group:a.CrimeCodeGroup, desc:a.ChargeDescription, addr:a.IncidentAddress, when:a.OccurredDateTime, sev:a.Severity, area:a.District != null ? 'district ' + a.District : ''}), 'Boise');
+      return out;
+    } },
+  { id:'seattle', name:'Seattle', box:[[47.49,-122.46],[47.74,-122.22]],
+    async load(days){
+      const out = [], CAT = {PERSON:'Person', PROPERTY:'Property', SOCIETY:'Society'};
+      const where = `offense_date >= '${sinceDate(days)}' AND latitude != 'REDACTED' AND nibrs_crime_against_category != 'NOT_A_CRIME'`;
+      for (let offset = 0; offset < 120000; offset += 50000) {
+        const q = new URLSearchParams({'$select':'offense_date,nibrs_crime_against_category,offense_sub_category,nibrs_offense_code_description,block_address,latitude,longitude,beat,precinct', '$where':where, '$order':'offense_id', '$limit':50000, '$offset':offset});
+        const r = await fetch('https://data.seattle.gov/resource/tazs-3rd5.json?' + q);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        for (const a of j) {
+          const lat = +a.latitude, lng = +a.longitude;
+          if (!isFinite(lat) || !isFinite(lng) || lat < 40) continue;
+          out.push({lat, lng, city:'Seattle', type:CAT[a.nibrs_crime_against_category] || 'Other', group:titleCase(a.offense_sub_category), desc:a.nibrs_offense_code_description, addr:a.block_address, when:a.offense_date ? Date.parse(a.offense_date) : null, sev:'', area:a.beat && a.beat !== '-' ? 'beat ' + a.beat : ''});
+        }
+        $('st-crime').textContent = `Loading Seattle… ${out.length.toLocaleString()} reports`;
+        if (j.length < 50000) break;
+      }
+      return out;
+    } },
+  { id:'redmond', name:'Redmond', box:[[47.62,-122.20],[47.74,-121.98]],
+    async load(days){
+      const out = [], CAT = {'Violent Crime':'Person', 'Property Crime':'Property', 'Other':'Society'};
+      await arcgisPages('https://gis.redmond.gov/arcgis/rest/services/CrimeMap/Crimes/MapServer/0/query',
+        `DateTimeReported >= TIMESTAMP '${sinceDate(days)} 00:00:00'`,
+        'OBJECTID,DateTimeReported,OffenseDescription,FilteredAddress,WebType,WebSubType',
+        (a, lat, lng) => out.push({lat, lng, city:'Redmond', type:CAT[a.WebType] || 'Other', group:a.WebSubType, desc:a.OffenseDescription, addr:a.FilteredAddress, when:a.DateTimeReported, sev:'', area:''}), 'Redmond');
+      return out;
+    } },
+];
+const crimeData = {};   // id -> {days, at, rows}
+const crimeBusy = {};
+try { for (const k of ['crime-30','crime-90','crime-365']) localStorage.removeItem('vw:' + k); } catch(e){}
+
+function sourcesInView(){
+  const v = map.getBounds().pad(0.5);
+  return CRIME_SOURCES.filter(s => v.intersects(L.latLngBounds(s.box)));
+}
+async function loadSource(s, days, force){
+  const key = `crime2-${s.id}-${days}`;
+  const have = crimeData[s.id];
+  if (!force && have && have.days === days && Date.now() - have.at < 6*36e5) return;
+  const cache = store.get(key, null);
+  if (!force && cache && Date.now() - cache.at < 6*36e5) { crimeData[s.id] = {days, at:cache.at, rows:cache.rows}; return; }
+  if (crimeBusy[key]) return crimeBusy[key];
+  crimeBusy[key] = (async () => {
+    try {
+      const rows = await s.load(days);
+      crimeData[s.id] = {days, at:Date.now(), rows};
+      store.set(key, {at:Date.now(), rows});
+    } catch(e) {
+      if (cache) crimeData[s.id] = {days, at:cache.at, rows:cache.rows};
+      crimeData[s.id + ':err'] = e.message;
+    } finally { delete crimeBusy[key]; }
+  })();
+  return crimeBusy[key];
+}
 async function loadCrime(force){
   const days = +$('crimeDays').value;
-  const cache = store.get('crime-'+days, null);
-  const fresh = cache && Date.now() - cache.at < 6*36e5;
-  try {
-    if (!force && fresh) crimeRows = cache.rows;
-    else {
-      $('st-crime').textContent = 'Loading…';
-      crimeRows = await fetchCrime(days);
-      store.set('crime-'+days, {at:Date.now(), rows:crimeRows});
-    }
-    $('st-crime').dataset.at = hhmm(new Date((fresh && !force) ? cache.at : Date.now()));
-    drawCrime();
-  } catch(e) {
-    if (cache) { crimeRows = cache.rows; drawCrime(); }
-    $('st-crime').textContent = 'Could not reach Boise PD data · ' + e.message;
-  }
+  const want = sourcesInView();
+  for (const s of want) { await loadSource(s, days, force); collectCrime(); }
+  collectCrime();
+}
+function collectCrime(){
+  const days = +$('crimeDays').value;
+  crimeRows = CRIME_SOURCES.flatMap(s => crimeData[s.id] && crimeData[s.id].days === days ? crimeData[s.id].rows : []);
+  drawCrime();
 }
 
 function drawCrime(){
   const type = $('crimeType').value;
-  const rows = type ? crimeRows.filter(r => r.CrimeType === type) : crimeRows;
-  crimeHeat.setLatLngs(rows.map(r => [r.lat, r.lng, r.CrimeType === 'Person' ? 1 : .6]));
+  const rows = type ? crimeRows.filter(r => r.type === type) : crimeRows;
+  crimeHeat.setLatLngs(rows.map(r => [r.lat, r.lng, r.type === 'Person' ? 1 : .6]));
   const g = new Map();
   for (const r of rows) { const k = r.lat.toFixed(5) + ',' + r.lng.toFixed(5); (g.get(k) || g.set(k, []).get(k)).push(r); }
   pinBounds = null;
-  crimeSpots = [...g.values()].map(list => ({lat:list[0].lat, lng:list[0].lng, list:list.sort((a,b) => (b.OccurredDateTime||0) - (a.OccurredDateTime||0))}));
+  crimeSpots = [...g.values()].map(list => ({lat:list[0].lat, lng:list[0].lng, list:list.sort((a,b) => (b.when||0) - (a.when||0))}));
   crimeMode();
-  // hot districts
+  drawHot(rows);
+  const days = +$('crimeDays').value;
+  const loaded = CRIME_SOURCES.filter(s => crimeData[s.id] && crimeData[s.id].days === days);
+  const inView = sourcesInView();
+  const busy = Object.keys(crimeBusy).length;
+  const errs = inView.filter(s => crimeData[s.id + ':err'] && !crimeData[s.id]).map(s => s.name);
+  const newest = Math.max(0, ...loaded.map(s => crimeData[s.id].at));
+  let msg = loaded.length ? `${rows.length.toLocaleString()} reports · ${loaded.map(s => s.name).join(', ')}` : '';
+  if (newest) msg += ` · updated ${hhmm(new Date(newest))}`;
+  if (errs.length) msg += ` · couldn't reach ${errs.join(', ')}`;
+  if (!inView.length) msg = (msg ? msg + ' · ' : '') + 'no crime feed for this area';
+  if (busy && !msg) msg = 'Loading…';
+  $('st-crime').textContent = msg || 'Loading…';
+}
+function drawHot(rows){
+  const v = map.getBounds();
   const by = {};
-  for (const r of rows) { const d = r.District ?? '?'; (by[d] ||= {n:0, la:0, lo:0, addr:{}}); const b = by[d]; b.n++; b.la += r.lat; b.lo += r.lng; b.addr[r.IncidentAddress] = (b.addr[r.IncidentAddress]||0)+1; }
-  const top = Object.entries(by).filter(([d]) => d !== '?').sort((a,b) => b[1].n - a[1].n).slice(0,6);
-  const max = top[0]?.[1].n || 1;
-  $('hot').innerHTML = top.map(([d,b]) => {
-    const street = Object.entries(b.addr).sort((x,y)=>y[1]-x[1])[0]?.[0] || '';
-    return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>District ${esc(d)} · near ${esc(street.replace(/^\d+ BLOCK /,'').toLowerCase())}</b><em>${b.n}</em></button>`;
-  }).join('') || '<p class="note">No reports in this window.</p>';
-  $('st-crime').textContent = `${rows.length.toLocaleString()} reports in Boise · updated ${$('st-crime').dataset.at || hhmm(new Date())}`;
+  for (const r of rows) {
+    if (!v.contains([r.lat, r.lng])) continue;
+    const key = r.city + '|' + (r.area || streetOf(r.addr).toLowerCase());
+    const b = (by[key] ||= {city:r.city, area:r.area, n:0, la:0, lo:0, st:{}});
+    b.n++; b.la += r.lat; b.lo += r.lng;
+    const st = streetOf(r.addr).toLowerCase(); if (st) b.st[st] = (b.st[st] || 0) + 1;
+  }
+  const top = Object.values(by).sort((a,b) => b.n - a.n).slice(0,6);
+  const max = top[0]?.n || 1;
+  $('hot').innerHTML = top.map(b => {
+    const street = Object.entries(b.st).sort((x,y) => y[1] - x[1])[0]?.[0] || '';
+    const label = b.area ? `${b.city} ${b.area}${street ? ' · near ' + street : ''}` : `${b.city} · ${street || 'area'}`;
+    return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>${esc(label)}</b><em>${b.n}</em></button>`;
+  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, Seattle or Redmond.</p>';
 }
 $('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 15); });
 $('crimeDays').onchange = () => loadCrime(false);
 $('crimeType').onchange = drawCrime;
+let crimeMoveT;
+map.on('moveend', () => { clearTimeout(crimeMoveT); crimeMoveT = setTimeout(() => { if (!$('t-crime').checked) return; const days = +$('crimeDays').value; if (sourcesInView().some(s => !(crimeData[s.id] && crimeData[s.id].days === days))) loadCrime(false); else drawHot($('crimeType').value ? crimeRows.filter(r => r.type === $('crimeType').value) : crimeRows); }, 500); });
 const PIN_ZOOM = 15;
-const TYPE_COLOR = {Person:'#a3002e', Property:'#ff3d71', Society:'#d97706'};
+const TYPE_COLOR = {Person:'#a3002e', Property:'#ff3d71', Society:'#d97706', Other:'#6b7280'};
 const RANK = {Person:3, Property:2, Society:1};
 let crimeSpots = [], pinBounds = null;
 const crimeIcon = (col, n) => L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13], popupAnchor:[0,-12],
   html:`<div class="cpin" style="background:${col}">${n > 1 ? (n > 99 ? '99+' : n) : ''}</div>`});
 function crimePopup(s){
-  const head = s.list[0].IncidentAddress ? esc(s.list[0].IncidentAddress.replace(' BLOCK ', ' block of ').toLowerCase()) : 'This location';
+  const a0 = s.list[0];
+  const head = a0.addr ? esc(String(a0.addr).replace(/ BLOCK (OF )?/i, ' block of ').toLowerCase()) + ', ' + esc(a0.city) : 'This location';
   const items = s.list.slice(0, 30).map(r => {
-    const d = r.OccurredDateTime ? new Date(r.OccurredDateTime) : null;
+    const d = r.when ? new Date(r.when) : null;
     const when = d ? d.toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'}) + ', ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : 'Date not listed';
-    return `<li><span class="cdot" style="background:${TYPE_COLOR[r.CrimeType] || '#888'}"></span><div><b>${esc(r.CrimeCodeGroup || r.CrimeType || 'Report')}</b>${esc((r.ChargeDescription || '').toLowerCase())}<small>${esc(when)}${r.Severity ? ' · ' + esc(r.Severity) : ''}</small></div></li>`;
+    return `<li><span class="cdot" style="background:${TYPE_COLOR[r.type] || '#888'}"></span><div><b>${esc(r.group || r.type || 'Report')}</b>${esc(String(r.desc || '').toLowerCase())}<small>${esc(when)}${r.sev ? ' · ' + esc(r.sev) : ''}</small></div></li>`;
   }).join('');
   const more = s.list.length > 30 ? `<p class="note">and ${s.list.length - 30} more</p>` : '';
   return `<div class="pp crimepop"><b>${head}</b><span class="note">${s.list.length} report${s.list.length > 1 ? 's' : ''} in this window</span><ul>${items}</ul>${more}</div>`;
@@ -292,8 +375,8 @@ function renderPins(force){
   for (const s of crimeSpots) {
     if (!b.contains([s.lat, s.lng])) continue;
     if (++n > 1500) break;
-    const top = s.list.reduce((a, r) => (RANK[r.CrimeType] || 0) > (RANK[a.CrimeType] || 0) ? r : a, s.list[0]);
-    L.marker([s.lat, s.lng], {icon:crimeIcon(TYPE_COLOR[top.CrimeType] || '#888', s.list.length)})
+    const top = s.list.reduce((a, r) => (RANK[r.type] || 0) > (RANK[a.type] || 0) ? r : a, s.list[0]);
+    L.marker([s.lat, s.lng], {icon:crimeIcon(TYPE_COLOR[top.type] || '#888', s.list.length)})
       .bindPopup(() => crimePopup(s), {maxWidth:300, autoPanPaddingTopLeft:[20,60]})
       .addTo(crimeDots);
   }
@@ -500,6 +583,7 @@ $('locate').onclick = () => {
   if (!navigator.geolocation) return toast('Location not available');
   navigator.geolocation.getCurrentPosition(p => { map.flyTo([p.coords.latitude, p.coords.longitude], 14); L.circleMarker([p.coords.latitude, p.coords.longitude], {radius:7, color:'#fff', weight:3, fillColor:'#2b9bf0', fillOpacity:1}).addTo(map); }, () => toast('Location permission denied'));
 };
+$('goto').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (!b) return; const [la, lo, z] = b.dataset.jump.split(',').map(Number); map.flyTo([la, lo], z); });
 $('grab').onclick = () => { $('panel').classList.toggle('min'); setTimeout(() => map.invalidateSize(), 200); };
 }
 </script>
