@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Valley Watch Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, works like a dispatch map
+   IDEA a field map board: one big live map, a fold-out layer card
+   PICTURE the map itself, full screen
+   COLOUR white panels, ink #111, sea #0a2540 for chrome, signal pink #ff3d71 for crime, sky #2b9bf0 for aircraft
+   TYPE Hanken Grotesk
+   LAYOUT map full bleed; desktop: panel on the left; phone: bottom sheet */
+:root{--bg:#fff;--ink:#111418;--mute:#5d6672;--line:#e3e6ea;--chrome:#0a2540;--crime:#ff3d71;--air:#2b9bf0;--wx:#18a058;--traf:#f59e0b;--pin:#7c3aed}
+@media(prefers-color-scheme:dark){:root{--bg:#14171c;--ink:#eef1f4;--mute:#9aa3ad;--line:#2a2f37}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;color:var(--ink);background:var(--chrome);overflow:hidden}
+#map{position:absolute;inset:0}
+.panel{position:absolute;z-index:1000;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;box-shadow:0 2px 14px rgba(0,0,0,.25)}
+@media(min-width:760px){.panel{top:12px;left:12px;bottom:12px;width:340px;border-radius:12px}}
+@media(max-width:759px){.panel{left:0;right:0;bottom:0;max-height:62%;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom,0)}.panel.min{max-height:118px}}
+.head{display:flex;align-items:center;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--line);cursor:default}
+.head h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.01em;flex:1}
+.wxnow{font-size:13px;color:var(--mute);white-space:nowrap}
+.body{overflow-y:auto;padding:6px 14px 14px}
+.grab{display:none}
+@media(max-width:759px){.grab{display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0;border:0;padding:0}}
+h2{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
+.layer{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.layer:last-child{border-bottom:0}
+.dot{width:12px;height:12px;border-radius:50%}
+.lname{font-weight:600}
+.status{display:block;font-size:12.5px;color:var(--mute);font-weight:400}
+.sw{position:relative;width:44px;height:26px;flex:none}
+.sw input{opacity:0;width:100%;height:100%;margin:0;position:absolute;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;border-radius:13px;background:var(--line);transition:.15s}
+.sw span::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.sw input:checked+span{background:var(--chrome)}
+@media(prefers-color-scheme:dark){.sw input:checked+span{background:var(--air)}}
+.sw input:checked+span::after{left:21px}
+.sub{padding:4px 0 10px 22px;display:grid;gap:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input[type=text],input[type=password]{font:inherit;font-size:16px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;font-size:14px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;min-height:38px}
+button.primary{background:var(--chrome);color:#fff;border-color:var(--chrome)}
+button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
+.hot{display:grid;gap:4px}
+.hot button{display:grid;grid-template-columns:1fr auto;text-align:left;font-weight:500;padding:6px 8px;min-height:34px;position:relative;overflow:hidden}
+.hot button i{position:absolute;left:0;top:0;bottom:0;background:color-mix(in srgb,var(--crime) 18%,transparent)}
+.hot b,.hot em{position:relative;font-style:normal}
+.hot em{font-variant-numeric:tabular-nums;font-weight:700}
+.pins{display:grid;gap:4px}
+.pins div{display:flex;align-items:center;gap:8px}
+.pins span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.pins button{min-height:30px;padding:3px 9px;font-size:13px}
+.note{font-size:12.5px;color:var(--mute);margin:4px 0 0}
+.note a{color:inherit}
+.alerts{display:grid;gap:6px}
+.alert{border-left:4px solid var(--traf);padding:4px 8px;font-size:13.5px;background:color-mix(in srgb,var(--traf) 10%,transparent);border-radius:0 6px 6px 0}
+.fab{position:absolute;z-index:1000;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:grid;gap:8px}
+.fab button{width:44px;height:44px;padding:0;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.25);font-size:18px}
+.plane{transition:transform .9s linear}
+.plane svg{display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.plane b{position:absolute;left:20px;top:2px;font:600 11px "Hanken Grotesk",sans-serif;color:#0a2540;background:rgba(255,255,255,.85);padding:0 3px;border-radius:3px;white-space:nowrap}
+.leaflet-popup-content{font:14px/1.4 "Hanken Grotesk",sans-serif;margin:10px 12px}
+.pp b{display:block;font-size:15px}
+.pp form{display:grid;gap:6px;min-width:200px}
+.toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="toast" id="toast" hidden></div>
+<div class="fab">
+  <button id="locate" title="Go to my location" aria-label="Go to my location">◎</button>
+  <button id="addPin" title="Add a pin" aria-label="Add a pin">＋</button>
+</div>
+
+<aside class="panel" id="panel">
+  <button class="grab" id="grab" aria-label="Expand or collapse panel"></button>
+  <div class="head"><h1>Valley Watch</h1><span class="wxnow" id="wxnow">Loading weather…</span></div>
+  <div class="body">
+    <h2>Live layers</h2>
+
+    <div class="layer">
+      <span class="dot" style="background:var(--crime)"></span>
+      <span class="lname">Crime heat<span class="status" id="st-crime">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-crime" checked><span></span></label>
+    </div>
+    <div class="sub" id="sub-crime">
+      <div class="row">
+        <select id="crimeDays" aria-label="Time window"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option></select>
+        <select id="crimeType" aria-label="Crime type"><option value="">All types</option><option>Person</option><option>Property</option><option>Society</option></select>
+      </div>
+      <label class="row"><input type="checkbox" id="crimeDots"> Show individual reports</label>
+      <div><h2 style="margin-top:4px">Highest-crime districts</h2><div class="hot" id="hot"></div></div>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:var(--air)"></span>
+      <span class="lname">Aircraft<span class="status" id="st-air">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-air" checked><span></span></label>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:var(--wx)"></span>
+      <span class="lname">Weather radar<span class="status" id="st-wx">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-wx" checked><span></span></label>
+    </div>
+    <div class="sub"><div class="alerts" id="alerts"></div></div>
+
+    <div class="layer">
+      <span class="dot" style="background:var(--traf)"></span>
+      <span class="lname">Traffic<span class="status" id="st-traf">Needs a free TomTom key</span></span>
+      <label class="sw"><input type="checkbox" id="t-traf"><span></span></label>
+    </div>
+    <div class="sub" id="sub-traf">
+      <form class="row" id="keyForm">
+        <input type="password" id="ttKey" placeholder="TomTom API key" autocomplete="off" style="flex:1">
+        <button type="submit">Save</button>
+      </form>
+      <p class="note">Free key (2,500 map loads a day) at <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a>. Stays on this device.</p>
+    </div>
+
+    <h2>My pins</h2>
+    <div class="pins" id="pins"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="exportPins">Export</button>
+      <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" accept=".json,.geojson" hidden></label>
+    </div>
+
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Aircraft: adsb.lol. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+  </div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('vw:'+k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem('vw:'+k, JSON.stringify(v)); } catch(e){} }
+};
+const hhmm = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const toast = (msg, ms=2500) => { const t=$('toast'); t.textContent=msg; t.hidden=false; clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true, ms); };
+
+/* ---------- map ---------- */
+const view = store.get('view', {c:[43.62,-116.40], z:11});
+const map = L.map('map', {zoomControl:false, attributionControl:true}).setView(view.c, view.z);
+L.control.zoom({position:'bottomright'}).addTo(map);
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark?'dark_all':'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {
+  maxZoom: 19, subdomains:'abcd',
+  attribution: '&copy; OpenStreetMap &copy; CARTO'
+}).addTo(map);
+map.on('moveend', () => { const c = map.getCenter(); store.set('view', {c:[c.lat, c.lng], z:map.getZoom()}); });
+
+/* ---------- crime (Boise PD) ---------- */
+const CRIME_URL = 'https://services1.arcgis.com/WHM6qC35aMtyAAlN/ArcGIS/rest/services/BPD_Crimes_Public/FeatureServer/0/query';
+const crimeHeat = L.heatLayer([], {radius:18, blur:20, maxZoom:15, minOpacity:.35, gradient:{.2:'#ffd1dc',.45:'#ff8fab',.7:'#ff3d71',1:'#a3002e'}});
+const crimeDots = L.layerGroup();
+let crimeRows = [];
+
+async function fetchCrime(days){
+  const since = new Date(Date.now() - days*864e5).toISOString().slice(0,10);
+  const where = `ReportedDate >= TIMESTAMP '${since} 00:00:00'`;
+  const fields = 'CrimeCodeGroup,CrimeType,ChargeDescription,IncidentAddress,OccurredDateTime,Severity,District';
+  let out = [], offset = 0;
+  while (offset < 30000) {
+    const q = new URLSearchParams({where, outFields:fields, returnGeometry:'true', outSR:'4326', f:'json', resultOffset:offset, resultRecordCount:2000, orderByFields:'OBJECTID'});
+    const r = await fetch(CRIME_URL + '?' + q);
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    const j = await r.json();
+    if (j.error) throw new Error(j.error.message || 'query failed');
+    for (const f of j.features || []) if (f.geometry && isFinite(f.geometry.y)) out.push({...f.attributes, lat:f.geometry.y, lng:f.geometry.x});
+    $('st-crime').textContent = `Loading… ${out.length.toLocaleString()} reports`;
+    if (!j.exceededTransferLimit) break;
+    offset += (j.features || []).length || 2000;
+  }
+  return out;
+}
+
+async function loadCrime(force){
+  const days = +$('crimeDays').value;
+  const cache = store.get('crime-'+days, null);
+  const fresh = cache && Date.now() - cache.at < 6*36e5;
+  try {
+    if (!force && fresh) crimeRows = cache.rows;
+    else {
+      $('st-crime').textContent = 'Loading…';
+      crimeRows = await fetchCrime(days);
+      store.set('crime-'+days, {at:Date.now(), rows:crimeRows});
+    }
+    $('st-crime').dataset.at = hhmm(new Date((fresh && !force) ? cache.at : Date.now()));
+    drawCrime();
+  } catch(e) {
+    if (cache) { crimeRows = cache.rows; drawCrime(); }
+    $('st-crime').textContent = 'Could not reach Boise PD data · ' + e.message;
+  }
+}
+
+function drawCrime(){
+  const type = $('crimeType').value;
+  const rows = type ? crimeRows.filter(r => r.CrimeType === type) : crimeRows;
+  crimeHeat.setLatLngs(rows.map(r => [r.lat, r.lng, r.CrimeType === 'Person' ? 1 : .6]));
+  crimeDots.clearLayers();
+  if ($('crimeDots').checked) {
+    for (const r of rows.slice(-4000)) {
+      L.circleMarker([r.lat, r.lng], {radius:4, weight:1, color:'#fff', fillColor:r.CrimeType==='Person'?'#a3002e':'#ff3d71', fillOpacity:.9})
+        .bindPopup(`<div class="pp"><b>${esc(r.CrimeCodeGroup)}</b>${esc(r.ChargeDescription)}<br>${esc(r.IncidentAddress)}<br>${r.OccurredDateTime ? esc(new Date(r.OccurredDateTime).toLocaleString()) : ''}${r.Severity ? ' · '+esc(r.Severity) : ''}</div>`)
+        .addTo(crimeDots);
+    }
+  }
+  // hot districts
+  const by = {};
+  for (const r of rows) { const d = r.District ?? '?'; (by[d] ||= {n:0, la:0, lo:0, addr:{}}); const b = by[d]; b.n++; b.la += r.lat; b.lo += r.lng; b.addr[r.IncidentAddress] = (b.addr[r.IncidentAddress]||0)+1; }
+  const top = Object.entries(by).filter(([d]) => d !== '?').sort((a,b) => b[1].n - a[1].n).slice(0,6);
+  const max = top[0]?.[1].n || 1;
+  $('hot').innerHTML = top.map(([d,b]) => {
+    const street = Object.entries(b.addr).sort((x,y)=>y[1]-x[1])[0]?.[0] || '';
+    return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>District ${esc(d)} · near ${esc(street.replace(/^\d+ BLOCK /,'').toLowerCase())}</b><em>${b.n}</em></button>`;
+  }).join('') || '<p class="note">No reports in this window.</p>';
+  $('st-crime').textContent = `${rows.length.toLocaleString()} reports in Boise · updated ${$('st-crime').dataset.at || hhmm(new Date())}`;
+}
+$('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 14); });
+$('crimeDays').onchange = () => loadCrime(false);
+$('crimeType').onchange = drawCrime;
+$('crimeDots').onchange = () => { drawCrime(); toggle('crime'); };
+
+/* ---------- aircraft ---------- */
+const airLayer = L.layerGroup();
+const planes = new Map();
+const planeIcon = (trk, alt, name) => L.divIcon({className:'plane', iconSize:[18,18], iconAnchor:[9,9],
+  html:`<svg width="18" height="18" viewBox="0 0 24 24" style="transform:rotate(${trk||0}deg)"><path fill="${alt==='ground'?'#8a94a0':'#2b9bf0'}" stroke="#fff" stroke-width="1" d="M12 2c.8 0 1.3.9 1.3 2v5l8 4.5v2l-8-2.3v5l2.5 1.8v1.6L12 20.6 8.2 21.6V20l2.5-1.8v-5l-8 2.3v-2l8-4.5V4c0-1.1.5-2 1.3-2z"/></svg>${map.getZoom()>=10&&name?`<b>${esc(name)}</b>`:''}`});
+
+async function loadAir(){
+  if (map.getZoom() < 7) { $('st-air').textContent = 'Zoom in to see aircraft'; airLayer.clearLayers(); planes.clear(); return; }
+  const c = map.getCenter(), b = map.getBounds();
+  const nm = Math.min(250, Math.ceil(c.distanceTo(b.getNorthEast()) / 1852));
+  const urls = [`https://api.adsb.lol/v2/point/${c.lat.toFixed(3)}/${c.lng.toFixed(3)}/${nm}`, `https://api.airplanes.live/v2/point/${c.lat.toFixed(3)}/${c.lng.toFixed(3)}/${nm}`];
+  let list = null;
+  for (const u of urls) { try { const r = await fetch(u); if (r.ok) { list = (await r.json()).ac || []; break; } } catch(e){} }
+  if (!list) { $('st-air').textContent = 'Aircraft feed unreachable, retrying'; return; }
+  const seen = new Set();
+  for (const a of list) {
+    if (a.lat == null) continue;
+    seen.add(a.hex);
+    const name = (a.flight || a.r || a.hex || '').trim();
+    const pop = `<div class="pp"><b>${esc(name)}</b>${esc(a.t || 'Unknown type')}${a.r ? ' · '+esc(a.r) : ''}<br>${a.alt_baro==='ground'?'On ground':esc(a.alt_baro)+' ft'} · ${a.gs!=null?Math.round(a.gs)+' kt':'—'}</div>`;
+    let m = planes.get(a.hex);
+    if (!m) { m = L.marker([a.lat, a.lon], {icon:planeIcon(a.track, a.alt_baro, name)}).bindPopup(pop).addTo(airLayer); planes.set(a.hex, m); }
+    else { m.setLatLng([a.lat, a.lon]); m.setIcon(planeIcon(a.track, a.alt_baro, name)); m.setPopupContent(pop); }
+  }
+  for (const [k,m] of planes) if (!seen.has(k)) { airLayer.removeLayer(m); planes.delete(k); }
+  $('st-air').textContent = `${seen.size} in view · updated ${hhmm(new Date())}`;
+}
+
+/* ---------- weather ---------- */
+const radarUrl = () => `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?t=${Math.floor(Date.now()/3e5)}`;
+const radar = L.tileLayer(radarUrl(), {opacity:.6, maxZoom:19, maxNativeZoom:12, attribution:'NEXRAD via Iowa Mesonet'});
+const WX = {0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',51:'Drizzle',53:'Drizzle',55:'Drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Snow showers',95:'Thunderstorm',96:'Thunderstorm',99:'Thunderstorm'};
+async function loadWx(){
+  const c = map.getCenter();
+  radar.setUrl(radarUrl());
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(3)}&longitude=${c.lng.toFixed(3)}&current=temperature_2m,weather_code,wind_speed_10m&temperature_unit=fahrenheit&wind_speed_unit=mph`);
+    const j = await r.json(), cur = j.current;
+    $('wxnow').textContent = `${Math.round(cur.temperature_2m)}°F · ${WX[cur.weather_code] || ''} · ${Math.round(cur.wind_speed_10m)} mph`;
+  } catch(e) { $('wxnow').textContent = 'Weather unavailable'; }
+  try {
+    const r = await fetch(`https://api.weather.gov/alerts/active?point=${c.lat.toFixed(3)},${c.lng.toFixed(3)}`, {headers:{Accept:'application/geo+json'}});
+    const j = await r.json();
+    const al = (j.features || []).map(f => f.properties);
+    $('alerts').innerHTML = al.map(p => `<div class="alert"><b>${esc(p.event)}</b><br>${esc(p.headline || '')}</div>`).join('');
+    $('st-wx').textContent = (al.length ? `${al.length} active alert${al.length>1?'s':''}` : 'No active alerts') + ` · updated ${hhmm(new Date())}`;
+  } catch(e) { $('st-wx').textContent = 'Radar on · alerts unavailable'; }
+}
+
+/* ---------- traffic (TomTom) ---------- */
+let traffic = null;
+function makeTraffic(){
+  const key = store.get('ttkey', '');
+  if (!key) return null;
+  const k = encodeURIComponent(key);
+  return L.layerGroup([
+    L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${k}&t={t}`, {t:()=>Math.floor(Date.now()/12e4), maxZoom:19, opacity:.85, attribution:'Traffic &copy; TomTom'}),
+    L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/incidents/s3/{z}/{x}/{y}.png?key=${k}&t={t}`, {t:()=>Math.floor(Date.now()/12e4), maxZoom:19})
+  ]);
+}
+$('ttKey').value = store.get('ttkey', '') ? '••••••••' : '';
+$('keyForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('ttKey').value.trim();
+  if (!v || v.startsWith('•')) return;
+  store.set('ttkey', v); $('ttKey').value = '••••••••';
+  if (traffic) map.removeLayer(traffic);
+  traffic = makeTraffic(); $('t-traf').checked = true; toggle('traf'); toast('Traffic key saved');
+});
+
+/* ---------- layer switching + refresh loops ---------- */
+const timers = {};
+function every(name, fn, ms){ clearInterval(timers[name]); fn(); timers[name] = setInterval(() => { if (!document.hidden) fn(); }, ms); }
+function stop(name){ clearInterval(timers[name]); }
+function toggle(name){
+  const on = $('t-'+name).checked;
+  store.set('on-'+name, on);
+  if (name === 'crime') {
+    $('sub-crime').hidden = !on;
+    if (on) { crimeHeat.addTo(map); if ($('crimeDots').checked) crimeDots.addTo(map); else map.removeLayer(crimeDots); if (!crimeRows.length) loadCrime(false); every('crime', () => loadCrime(false), 30*6e4); }
+    else { map.removeLayer(crimeHeat); map.removeLayer(crimeDots); stop('crime'); $('st-crime').textContent = 'Off'; }
+  }
+  if (name === 'air') {
+    if (on) { airLayer.addTo(map); every('air', loadAir, 15e3); }
+    else { map.removeLayer(airLayer); stop('air'); $('st-air').textContent = 'Off'; }
+  }
+  if (name === 'wx') {
+    if (on) { radar.addTo(map); every('wx', loadWx, 5*6e4); }
+    else { map.removeLayer(radar); stop('wx'); $('st-wx').textContent = 'Off'; loadWx(); }
+  }
+  if (name === 'traf') {
+    traffic ||= makeTraffic();
+    if (on && !traffic) { $('t-traf').checked = false; $('sub-traf').hidden = false; $('ttKey').focus(); toast('Add a TomTom key first'); return; }
+    if (on) { traffic.addTo(map); every('traf', () => traffic.eachLayer(l => l.redraw()), 2*6e4); $('st-traf').textContent = 'Live flow and incidents · refreshes every 2 min'; }
+    else if (traffic) { map.removeLayer(traffic); stop('traf'); $('st-traf').textContent = 'Off'; }
+  }
+}
+for (const n of ['crime','air','wx','traf']) {
+  $('t-'+n).checked = store.get('on-'+n, $('t-'+n).checked);
+  $('t-'+n).onchange = () => toggle(n);
+  toggle(n);
+}
+if (!$('t-wx').checked) loadWx();
+let moveT;
+map.on('moveend', () => { clearTimeout(moveT); moveT = setTimeout(() => { if ($('t-air').checked) loadAir(); }, 400); });
+
+/* ---------- pins ---------- */
+const COLORS = {Purple:'#7c3aed', Red:'#e11d48', Green:'#16a34a', Orange:'#ea580c', Blue:'#2563eb', Black:'#111418'};
+let pins = store.get('pins', []);
+const pinLayer = L.layerGroup().addTo(map);
+const pinIcon = col => L.divIcon({className:'', iconSize:[26,34], iconAnchor:[13,33], popupAnchor:[0,-30],
+  html:`<svg width="26" height="34" viewBox="0 0 26 34"><path d="M13 33C13 33 2 20 2 12.5a11 11 0 0 1 22 0C24 20 13 33 13 33z" fill="${col}" stroke="#fff" stroke-width="2"/><circle cx="13" cy="12.5" r="4" fill="#fff"/></svg>`});
+function savePins(){ store.set('pins', pins); drawPins(); }
+function pinForm(p){
+  return `<div class="pp"><form data-id="${p.id}"><input type="text" name="name" value="${esc(p.name)}" placeholder="Name" aria-label="Pin name"><input type="text" name="note" value="${esc(p.note||'')}" placeholder="Note" aria-label="Note"><select name="color" aria-label="Color">${Object.entries(COLORS).map(([k,v])=>`<option value="${v}"${v===p.color?' selected':''}>${k}</option>`).join('')}</select><div class="row"><button class="primary">Save</button><button type="button" data-del="${p.id}">Delete</button></div></form></div>`;
+}
+function drawPins(){
+  pinLayer.clearLayers();
+  for (const p of pins) {
+    const m = L.marker([p.lat, p.lng], {icon:pinIcon(p.color), draggable:true}).bindPopup(pinForm(p)).addTo(pinLayer);
+    m.on('dragend', () => { const ll = m.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; store.set('pins', pins); });
+    p._m = m;
+  }
+  $('pins').innerHTML = pins.length ? pins.map(p => `<div><span class="dot" style="background:${esc(p.color)}"></span><span data-go="${p.id}">${esc(p.name || 'Untitled pin')}</span><button data-del="${p.id}">Delete</button></div>`).join('')
+    : '<p class="note">Tap ＋ then tap the map to drop a pin. Drag pins to move them.</p>';
+}
+let adding = false;
+$('addPin').onclick = () => { adding = !adding; $('addPin').classList.toggle('on', adding); if (adding) toast('Tap the map to drop a pin', 3000); };
+map.on('click', e => {
+  if (!adding) return;
+  adding = false; $('addPin').classList.remove('on');
+  const p = {id:Date.now().toString(36), lat:e.latlng.lat, lng:e.latlng.lng, name:'New pin', note:'', color:COLORS.Purple};
+  pins.push(p); savePins(); p._m.openPopup();
+});
+document.addEventListener('submit', e => {
+  const f = e.target; if (!f.dataset.id) return;
+  e.preventDefault();
+  const p = pins.find(x => x.id === f.dataset.id); if (!p) return;
+  p.name = f.name.value.trim(); p.note = f.note.value.trim(); p.color = f.color.value;
+  map.closePopup(); savePins();
+});
+document.addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if (del) { pins = pins.filter(p => p.id !== del.dataset.del); map.closePopup(); savePins(); toast('Pin deleted'); return; }
+  const go = e.target.closest('[data-go]');
+  if (go) { const p = pins.find(x => x.id === go.dataset.go); if (p) { map.flyTo([p.lat, p.lng], 16); setTimeout(() => p._m.openPopup(), 900); } }
+});
+$('exportPins').onclick = () => {
+  const gj = {type:'FeatureCollection', features:pins.map(p => ({type:'Feature', geometry:{type:'Point', coordinates:[p.lng, p.lat]}, properties:{name:p.name, note:p.note, color:p.color}}))};
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(gj, null, 1)], {type:'application/geo+json'}));
+  a.download = 'my-pins.geojson'; a.click();
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  try {
+    const gj = JSON.parse(await e.target.files[0].text());
+    for (const f of gj.features || []) if (f.geometry?.type === 'Point') pins.push({id:Math.random().toString(36).slice(2), lng:+f.geometry.coordinates[0], lat:+f.geometry.coordinates[1], name:String(f.properties?.name||'Pin'), note:String(f.properties?.note||''), color:Object.values(COLORS).includes(f.properties?.color) ? f.properties.color : COLORS.Purple});
+    savePins(); toast('Pins imported');
+  } catch(err) { toast('That file isn’t a GeoJSON of points'); }
+  e.target.value = '';
+};
+drawPins();
+
+/* ---------- locate + panel ---------- */
+$('locate').onclick = () => {
+  if (!navigator.geolocation) return toast('Location not available');
+  navigator.geolocation.getCurrentPosition(p => { map.flyTo([p.coords.latitude, p.coords.longitude], 14); L.circleMarker([p.coords.latitude, p.coords.longitude], {radius:7, color:'#fff', weight:3, fillColor:'#2b9bf0', fillOpacity:1}).addTo(map); }, () => toast('Location permission denied'));
+};
+$('grab').onclick = () => { $('panel').classList.toggle('min'); setTimeout(() => map.invalidateSize(), 200); };
+}
+</script>
+</body>
+</html>
