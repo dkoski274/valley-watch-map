@@ -85,7 +85,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
   <div class="head"><h1>Valley Watch</h1><span class="wxnow" id="wxnow">Loading weather…</span></div>
   <div class="body">
     <h2>Base map</h2>
-    <select id="baseMap" aria-label="Base map" style="width:100%"><option value="streets">Streets</option><option value="dark">Dark</option><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select>
+    <select id="baseMap" aria-label="Base map" style="width:100%"><option value="streets">Streets</option><option value="dark">Streets (dark)</option><option value="topo">Topographic</option><option value="hybrid">Satellite with roads</option><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select>
     <h2>Live layers</h2>
 
     <div class="layer">
@@ -106,6 +106,13 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <span class="dot" style="background:var(--air)"></span>
       <span class="lname">Aircraft<span class="status" id="st-air">Off</span></span>
       <label class="sw"><input type="checkbox" id="t-air" checked><span></span></label>
+    </div>
+    <div class="sub" id="sub-air">
+      <form class="row" id="relayForm">
+        <input type="text" id="relayUrl" placeholder="Relay URL (https://…workers.dev)" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1">
+        <button type="submit">Save</button>
+      </form>
+      <p class="note">Flight-data services block web pages from reading them directly, so aircraft need your own free relay. <a href="https://github.com/dkoski274/valley-watch-map/blob/main/RELAY.md" target="_blank" rel="noopener">5-minute setup</a> · <a id="airLink" href="https://globe.adsb.lol/" target="_blank" rel="noopener">Open live flight map here</a></p>
     </div>
 
     <div class="layer">
@@ -159,14 +166,17 @@ L.control.zoom({position:'bottomright'}).addTo(map);
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
 map.createPane('base'); map.getPane('base').style.zIndex = 150;
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
-const esri = (svc, opts={}) => L.tileLayer(ESRI + svc + '/MapServer/tile/{z}/{y}/{x}', {pane:'base', maxZoom:19, maxNativeZoom:svc.startsWith('Canvas')?16:19, attribution:'Tiles &copy; Esri', ...opts});
-const osm = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {pane:'base', maxZoom:19, attribution:'&copy; OpenStreetMap contributors'});
+const esri = (svc, opts={}) => L.tileLayer(ESRI + svc + '/MapServer/tile/{z}/{y}/{x}', {pane:'base', maxZoom:20, maxNativeZoom:19, detectRetina:true, attribution:'Tiles &copy; Esri', ...opts});
+const osm = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {pane:'base', maxZoom:20, maxNativeZoom:19, attribution:'&copy; OpenStreetMap contributors'});
 const BASES = {
   streets: () => esri('World_Street_Map'),
-  dark: () => L.layerGroup([esri('Canvas/World_Dark_Gray_Base'), esri('Canvas/World_Dark_Gray_Reference')]),
-  satellite: () => L.layerGroup([esri('World_Imagery'), esri('Reference/World_Boundaries_and_Places')]),
+  dark: () => esri('World_Street_Map'),
+  topo: () => esri('World_Topo_Map'),
+  hybrid: () => L.layerGroup([esri('World_Imagery'), esri('Reference/World_Transportation'), esri('Reference/World_Boundaries_and_Places')]),
+  satellite: () => esri('World_Imagery'),
   osm
 };
+const DARK_FILTER = 'invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.7)';
 let base = null, baseErrors = 0;
 function setBase(name){
   if (base) map.removeLayer(base);
@@ -175,6 +185,7 @@ function setBase(name){
   const watch = l => l.on && l.on('tileerror', () => { if (++baseErrors === 6 && name !== 'osm') { toast('Map tiles failed, switching to OpenStreetMap'); $('baseMap').value = 'osm'; setBase('osm'); } });
   base.eachLayer ? base.eachLayer(watch) : watch(base);
   base.addTo(map);
+  map.getPane('base').style.filter = name === 'dark' ? DARK_FILTER : '';
   store.set('base', name);
 }
 $('baseMap').value = store.get('base', dark ? 'dark' : 'streets');
@@ -264,10 +275,13 @@ async function loadAir(){
   if (map.getZoom() < 7) { $('st-air').textContent = 'Zoom in to see aircraft'; airLayer.clearLayers(); planes.clear(); return; }
   const c = map.getCenter(), b = map.getBounds();
   const nm = Math.min(250, Math.ceil(c.distanceTo(b.getNorthEast()) / 1852));
-  const urls = [`https://api.adsb.lol/v2/point/${c.lat.toFixed(3)}/${c.lng.toFixed(3)}/${nm}`, `https://api.airplanes.live/v2/point/${c.lat.toFixed(3)}/${c.lng.toFixed(3)}/${nm}`];
+  const la = c.lat.toFixed(3), lo = c.lng.toFixed(3);
+  $('airLink').href = `https://globe.adsb.lol/?lat=${la}&lon=${lo}&zoom=${Math.min(13, map.getZoom())}`;
+  const relay = store.get('relay', '');
+  const urls = relay ? [`${relay}/point/${la}/${lo}/${nm}`] : [`https://api.adsb.lol/v2/point/${la}/${lo}/${nm}`];
   let list = null;
   for (const u of urls) { try { const r = await fetch(u); if (r.ok) { list = (await r.json()).ac || []; break; } } catch(e){} }
-  if (!list) { $('st-air').textContent = 'Aircraft feed unreachable, retrying'; return; }
+  if (!list) { $('st-air').textContent = relay ? 'Relay not answering, retrying' : 'Needs a relay, see setup below'; return; }
   const seen = new Set();
   for (const a of list) {
     if (a.lat == null) continue;
@@ -334,6 +348,16 @@ $('keyForm').addEventListener('submit', e => {
   store.set('ttkey', v); $('ttKey').value = '••••••••';
   if (traffic) map.removeLayer(traffic);
   traffic = makeTraffic(); $('t-traf').checked = true; toggle('traf'); toast('Traffic key saved');
+});
+
+$('relayUrl').value = store.get('relay', '');
+$('relayForm').addEventListener('submit', e => {
+  e.preventDefault();
+  let v = $('relayUrl').value.trim().replace(/\/+$/, '');
+  if (v && !/^https:\/\//.test(v)) v = 'https://' + v;
+  store.set('relay', v); $('relayUrl').value = v;
+  toast(v ? 'Relay saved, loading aircraft' : 'Relay removed');
+  if ($('t-air').checked) loadAir();
 });
 
 /* ---------- layer switching + refresh loops ---------- */
