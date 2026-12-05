@@ -93,6 +93,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .miltag{display:inline-block;background:#5c7c2a;color:#fff;font-weight:700;font-size:11px;padding:0 6px;border-radius:3px}
 .plane.mil b{background:#5c7c2a;color:#fff}
 .sheetpin{width:16px;height:16px;margin:3px;background:#f76707;border:2px solid #fff;border-radius:3px;transform:rotate(45deg);box-shadow:0 1px 4px rgba(0,0,0,.5);display:grid;place-items:center;cursor:pointer}
+.sheetpin.rough{opacity:.6;outline:2px dashed rgba(255,255,255,.9);outline-offset:1px}
 .sheetpin span{transform:rotate(-45deg);color:#fff;font:800 11px/1 "Hanken Grotesk",sans-serif}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
@@ -219,6 +220,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     <div class="row" style="margin-top:6px"><button type="button" id="sheetFileBtn">Open a CSV file</button><input type="file" id="sheetFile" accept=".csv,text/csv" hidden><button type="button" id="sheetClear">Clear</button></div>
     <label class="row" style="margin-top:6px"><input type="checkbox" id="sheetRecent" checked> Only the last 48 hours</label>
     <p class="status" id="st-sheet" style="margin-top:6px">No spreadsheet loaded</p>
+    <div class="row boatkey" id="sheetLegend"></div>
     <p class="note">Needs a location for each row: latitude and longitude columns, or a place, city or address column. Every other column shows when you tap a pin. Google Sheets: File → Share → Publish to web → pick the sheet → Comma-separated values (.csv) → Publish, then paste that link here. A published link refreshes every 15 minutes.</p>
 
     <h2>My pins</h2>
@@ -1029,7 +1031,8 @@ if (store.get('on-par', false)) { $('t-par').checked = true; $('sub-par').hidden
 
 /* ---------- my spreadsheet (CSV from a published link or a local file) ---------- */
 const sheetLayer = L.layerGroup().addTo(map);
-const sheetIcon = L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11], popupAnchor:[0,-12], html:'<div class="sheetpin"><span>!</span></div>'});
+const SHEET_COLORS = ['#f76707', '#e03131', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f59f00', '#0b7285'];
+const sheetIcon = (col, rough) => L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11], popupAnchor:[0,-12], html:`<div class="sheetpin${rough ? ' rough' : ''}" style="background:${col}"><span>!</span></div>`});
 const geoCache = new Map();   // place text -> [lat, lng] or null, for this session only
 const pick = (cols, names) => cols.find(c => names.includes(c.toLowerCase().replace(/[^a-z]/g, '')));
 async function geocodePlace(q){
@@ -1064,7 +1067,9 @@ function sheetPopup(row, cols){
   const titleC = pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0];
   const sumC = cols.find(c => /summary|incident|post|text|description|details/i.test(c) && c !== titleC);
   const skip = new Set([titleC, sumC, ...cols.filter(c => /lat|lon|lng/i.test(c) && !/location/i.test(c))]);
-  const val = v => /^https?:\/\/\S+$/.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a>` : esc(v.slice(0, 280));
+  const val = v => /^https?:\/\/\S+$/.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a>`
+    : /^(@[A-Za-z0-9_]{1,15})(\s*[,;]\s*@[A-Za-z0-9_]{1,15})*$/.test(v) ? v.split(/\s*[,;]\s*/).map(h => `<a href="https://x.com/${encodeURIComponent(h.slice(1))}" target="_blank" rel="noopener">${esc(h)}</a>`).join(', ')
+    : esc(v.slice(0, 280));
   const lines = cols.filter(c => !skip.has(c) && row[c] && String(row[c]).trim()).map(c => `<span class="note">${esc(c)}</span> ${val(String(row[c]).trim())}`);
   const summary = sumC && row[sumC] ? `<p style="margin:4px 0 6px">${esc(String(row[sumC]).trim().slice(0, 500))}</p>` : '';
   return `<div class="pp sheetpop"><b>${esc(String(row[titleC] || 'Row').slice(0, 80))}</b>${summary}${lines.join('<br>')}</div>`;
@@ -1087,6 +1092,12 @@ async function plotSheet(text, label){
     if (d.getTime() < cutoff) { old++; return false; }
     return true;
   });
+  const catC = pick(cols, ['category', 'type', 'kind']);
+  const levelC = cols.find(c => /geocode.?level|precision|accuracy/i.test(c));
+  const catColor = {};
+  for (const r of rows) { const k = catC ? String(r[catC] || 'Other').trim() || 'Other' : 'Rows'; if (!(k in catColor)) catColor[k] = SHEET_COLORS[Object.keys(catColor).length % SHEET_COLORS.length]; }
+  const legend = $('sheetLegend'); legend.textContent = '';
+  if (catC) for (const [k, c] of Object.entries(catColor)) { const sp = document.createElement('span'); const i = document.createElement('i'); i.style.background = c; i.style.borderRadius = '2px'; i.style.transform = 'rotate(45deg)'; sp.append(i, k); legend.append(sp); }
   sheetLayer.clearLayers();
   let placed = 0, missed = 0, done = 0;
   const bounds = [];
@@ -1100,7 +1111,9 @@ async function plotSheet(text, label){
     // rows at the same place get spread slightly so each stays tappable
     const jitter = () => (Math.random() - 0.5) * 0.004;
     const ll = [p[0] + jitter(), p[1] + jitter()];
-    L.marker(ll, {icon:sheetIcon, zIndexOffset:500, riseOnHover:true, title:String(row[pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0]] || '').slice(0, 80)}).bindPopup(() => sheetPopup(row, cols), {maxWidth:300}).addTo(sheetLayer);
+    const col = catColor[catC ? String(row[catC] || 'Other').trim() || 'Other' : 'Rows'];
+    const rough = levelC && /region|state|country|province|area|approx/i.test(String(row[levelC] || ''));
+    L.marker(ll, {icon:sheetIcon(col, rough), zIndexOffset:500, riseOnHover:true, title:String(row[pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0]] || '').slice(0, 80)}).bindPopup(() => sheetPopup(row, cols), {maxWidth:300}).addTo(sheetLayer);
     bounds.push(ll); placed++;
   }
   $('st-sheet').textContent = `${placed} of ${rows.length} rows on the map from ${label}` + (recentOnly ? ` · ${old} older than 48 h hidden` + (undated ? ` · ${undated} with no readable date hidden` : '') : (dateC ? '' : ' · no date column, showing all')) + (missed ? ` · ${missed} had no findable location` : '') + ` · ${hhmm(new Date())}`;
@@ -1136,7 +1149,7 @@ $('sheetFile').onchange = async e => {
   await plotSheet(await f.text(), f.name);
   e.target.value = '';
 };
-$('sheetClear').onclick = () => { stop('sheet'); store.set('sheetUrl', ''); $('sheetUrl').value = ''; sheetLayer.clearLayers(); $('st-sheet').textContent = 'No spreadsheet loaded'; };
+$('sheetClear').onclick = () => { stop('sheet'); store.set('sheetUrl', ''); $('sheetUrl').value = ''; sheetLayer.clearLayers(); $('sheetLegend').textContent = ''; $('st-sheet').textContent = 'No spreadsheet loaded'; };
 
 /* ---------- pins ---------- */
 const COLORS = {Purple:'#7c3aed', Red:'#e11d48', Green:'#16a34a', Orange:'#ea580c', Blue:'#2563eb', Black:'#111418'};
