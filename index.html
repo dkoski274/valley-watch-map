@@ -841,8 +841,7 @@ function fbiPopup(a){
   const stName = d.states[a.state] ? d.states[a.state].name : a.state;
   const partial = Math.min(s.v.months, s.p.months) < 12 ? `<p class="note">Only ${Math.min(s.v.months, s.p.months)} of the 12 months were reported, so the rates are scaled up to a full year.</p>` : '';
   return `<div class="pp ctrypop"><b>${esc(a.name)}</b>
-    <span class="note">Serves ${num(a.pop)} people · ${esc(a.county ? a.county + ' County, ' : '')}${esc(a.state)}${a.loc === 'fbi' ? ' · location approximate' : ''}</span>
-    <span class="note">12 months to ${esc(fbiMonth(d.months[end], true))}</span>
+    <span class="note">Serves ${num(a.pop)} people · ${esc(a.county ? a.county + ' County, ' : '')}${esc(a.state)}${a.loc === 'fbi' ? ' · location approximate' : ''}<br>12 months to ${esc(fbiMonth(d.months[end], true))}</span>
     <table><tr><th></th><th>Violent</th><th>Property</th></tr>
     ${row('Crimes reported', x => num(x.count))}
     ${row('Per 100,000 people', x => num(x.rate))}
