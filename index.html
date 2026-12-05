@@ -83,6 +83,8 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .sorpop ul{list-style:none;margin:8px 0;padding:0;max-height:220px;overflow-y:auto;display:grid;gap:8px}
 .sorpop li{font-size:13.5px;border-left:3px solid #334155;padding-left:8px}
 .sorpop .note{display:block;color:#5d6672;font-size:12px}
+.plabel{background:rgba(20,20,20,.72);color:#ffe866;border:0;box-shadow:none;font:600 11px/1.2 "Hanken Grotesk",sans-serif;padding:1px 4px;border-radius:3px;white-space:nowrap;pointer-events:none}
+.plabel::before{display:none}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -162,6 +164,16 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <button type="submit">Save</button>
       </form>
       <p class="note">Free key (2,500 map loads a day) at <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a>. Stays on this device.</p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#e6b800"></span>
+      <span class="lname">Property lines &amp; owners<span class="status" id="st-par">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-par"><span></span></label>
+    </div>
+    <div class="sub" id="sub-par" hidden>
+      <label class="row"><input type="checkbox" id="parLabels" checked> Show owner names on the map</label>
+      <p class="note">From county assessor maps: Idaho statewide parcels (IDWR), Snohomish County and King County, loaded live for what's in view. Lines are approximate and not a survey. King County leaves owner names out of its map data, so tap a King County parcel for the assessor's record.</p>
     </div>
 
     <h2>My pins</h2>
@@ -685,6 +697,73 @@ for (const n of ['crime','air','wx','traf']) {
 if (!$('t-wx').checked) loadWx();
 let moveT;
 map.on('moveend', () => { clearTimeout(moveT); moveT = setTimeout(() => { if ($('t-air').checked) loadAir(); }, 400); });
+
+/* ---------- property lines & owners (county assessor parcels, live) ---------- */
+const parLayer = L.layerGroup();
+const PAR_ZOOM = 16;
+const money = n => n ? '$' + Math.round(n).toLocaleString() : '';
+const PARCELS = [
+  { name:'Idaho', box:[[41.99,-117.25],[49.0,-111.04]],
+    url:'https://gis.idwr.idaho.gov/hosting/rest/services/Reference/Parcels/FeatureServer/0/query', fields:'PIN,COUNTY,OWNER',
+    info: a => ({owner:titleOff(a.OWNER), label:titleOff(a.OWNER), lines:[`Parcel ${a.PIN}`, `${a.COUNTY} County, Idaho`], link:null}) },
+  { name:'Snohomish County', box:[[47.77,-122.45],[48.30,-120.9]],
+    url:'https://gis.snoco.org/host/rest/services/Hosted/CADASTRAL__parcels/FeatureServer/0/query', fields:'parcel_id,ownername,situsline1,situscity,gis_acres,mkttl',
+    info: a => ({owner:titleOff(a.ownername), label:titleOff(a.ownername), lines:[[a.situsline1, a.situscity].filter(Boolean).map(titleOff).join(', '), `Parcel ${a.parcel_id}`, a.gis_acres ? `${(+a.gis_acres).toFixed(2)} acres` : '', a.mkttl ? `Assessed ${money(a.mkttl)}` : ''].filter(Boolean), link:null}) },
+  { name:'King County', box:[[47.08,-122.54],[47.78,-121.06]],
+    url:'https://gismaps.kingcounty.gov/arcgis/rest/services/Property/KingCo_PropertyInfo/MapServer/2/query', fields:'PIN,ADDR_FULL,CTYNAME,APPRLNDVAL,APPR_IMPR,KCA_ACRES,PREUSE_DESC',
+    info: a => ({owner:'', label:titleOff(a.ADDR_FULL || ''), lines:[[a.ADDR_FULL, a.CTYNAME].filter(Boolean).map(titleOff).join(', '), `Parcel ${a.PIN}`, a.KCA_ACRES ? `${(+a.KCA_ACRES).toFixed(2)} acres` : '', (a.APPRLNDVAL || a.APPR_IMPR) ? `Appraised ${money((+a.APPRLNDVAL || 0) + (+a.APPR_IMPR || 0))}` : '', a.PREUSE_DESC ? titleOff(a.PREUSE_DESC) : ''].filter(Boolean),
+      link:{href:`https://blue.kingcounty.com/Assessor/eRealProperty/Detail.aspx?ParcelNbr=${encodeURIComponent(a.PIN)}`, text:'Owner and details on the King County Assessor site'}}) },
+];
+let parSeq = 0;
+function parPopup(i, src){
+  const head = i.owner ? `<b>${esc(i.owner)}</b>` : `<b>${esc(i.label || 'Parcel')}</b>`;
+  const lines = i.lines.map(l => esc(l)).join('<br>');
+  const link = i.link ? `<br><a href="${esc(i.link.href)}" target="_blank" rel="noopener">${esc(i.link.text)}</a>` : '';
+  return `<div class="pp">${head}${lines}${link}<br><span class="note">${esc(src)} parcel records · lines approximate</span></div>`;
+}
+async function loadParcels(){
+  if (!$('t-par').checked) return;
+  const seq = ++parSeq;
+  if (map.getZoom() < PAR_ZOOM) { parLayer.clearLayers(); $('st-par').textContent = 'Zoom in closer to see property lines'; return; }
+  const b = map.getBounds(), view = b.pad(0.15);
+  const srcs = PARCELS.filter(s => view.intersects(L.latLngBounds(s.box)));
+  if (!srcs.length) { parLayer.clearLayers(); $('st-par').textContent = 'No parcel data here (Idaho, King and Snohomish counties only)'; return; }
+  $('st-par').textContent = 'Loading property lines…';
+  const env = [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()].map(v => v.toFixed(6)).join(',');
+  let shapes = [], failed = [];
+  await Promise.all(srcs.map(async s => {
+    try {
+      const q = new URLSearchParams({geometry:env, geometryType:'esriGeometryEnvelope', inSR:'4326', spatialRel:'esriSpatialRelIntersects', outFields:s.fields, returnGeometry:'true', outSR:'4326', geometryPrecision:'6', resultRecordCount:'1500', f:'json'});
+      const j = await (await fetch(s.url + '?' + q)).json();
+      if (j.error) throw new Error(j.error.message);
+      for (const f of j.features || []) if (f.geometry && f.geometry.rings) shapes.push({src:s, a:f.attributes, rings:f.geometry.rings});
+    } catch(e) { failed.push(s.name); }
+  }));
+  if (seq !== parSeq) return;   // the map moved on; a newer load is running
+  parLayer.clearLayers();
+  const showLabels = $('parLabels').checked && map.getZoom() >= 17;
+  let labels = 0;
+  for (const sh of shapes) {
+    const i = sh.src.info(sh.a);
+    const poly = L.polygon(sh.rings.map(r => r.map(([x, y]) => [y, x])), {color:'#ffd400', weight:1.6, opacity:.95, fillColor:'#ffd400', fillOpacity:.04});
+    poly.bindPopup(() => parPopup(i, sh.src.name), {maxWidth:280});
+    poly.on('mouseover', () => poly.setStyle({fillOpacity:.18})).on('mouseout', () => poly.setStyle({fillOpacity:.04}));
+    if (showLabels && i.label && labels < 300) { poly.bindTooltip(esc(i.label), {permanent:true, direction:'center', className:'plabel'}); labels++; }
+    poly.addTo(parLayer);
+  }
+  $('st-par').textContent = `${shapes.length.toLocaleString()} parcels in view · ${srcs.map(s => s.name).join(', ')}` + (failed.length ? ` · couldn't reach ${failed.join(', ')}` : '') + (shapes.length >= 1500 ? ' · zoom in for all' : '');
+}
+$('t-par').addEventListener('change', () => {
+  const on = $('t-par').checked;
+  $('sub-par').hidden = !on;
+  store.set('on-par', on);
+  if (on) { parLayer.addTo(map); loadParcels(); }
+  else { parSeq++; map.removeLayer(parLayer); parLayer.clearLayers(); $('st-par').textContent = 'Off'; }
+});
+$('parLabels').onchange = loadParcels;
+let parMoveT;
+map.on('moveend', () => { clearTimeout(parMoveT); parMoveT = setTimeout(loadParcels, 450); });
+if (store.get('on-par', false)) { $('t-par').checked = true; $('sub-par').hidden = false; parLayer.addTo(map); loadParcels(); }
 
 /* ---------- pins ---------- */
 const COLORS = {Purple:'#7c3aed', Red:'#e11d48', Green:'#16a34a', Orange:'#ea580c', Blue:'#2563eb', Black:'#111418'};
