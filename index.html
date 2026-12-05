@@ -35,6 +35,7 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
 .dot{width:12px;height:12px;border-radius:50%}
 .lname{font-weight:600}
 .status{display:block;font-size:12.5px;color:var(--mute);font-weight:400}
+.status a{color:inherit;text-decoration:underline;font-weight:600}
 .sw{position:relative;width:44px;height:26px;flex:none}
 .sw input{opacity:0;width:100%;height:100%;margin:0;position:absolute;cursor:pointer;z-index:1}
 .sw span{position:absolute;inset:0;border-radius:13px;background:var(--line);transition:.15s}
@@ -487,6 +488,30 @@ async function loadAir(){
 const sorLayer = L.layerGroup();
 const IDAHO = L.latLngBounds([41.99, -117.25], [49.0, -111.04]);
 let sorLast = null, sorBusy = false;
+const WASH = L.latLngBounds([45.54, -124.85], [49.0, -116.92]);
+const WA_ALL = 'https://www.icrimewatch.net/index.php?AgencyID=54473';
+let waLastCity = '';
+async function waCityLink(c){
+  // Washington's registry blocks automated searches, so link to the official list for the city in view.
+  let city = '';
+  try {
+    const g = await (await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${c.lng.toFixed(5)},${c.lat.toFixed(5)}&f=json`)).json();
+    city = (g.address && g.address.City) || '';
+  } catch(e) {}
+  const st = $('st-sor');
+  st.textContent = '';
+  if (city) {
+    const url = `https://www.icrimewatch.net/results.php?AgencyID=54473&SubmitNameSearch=1&OfndrLast=&OfndrFirst=&OfndrCity=${encodeURIComponent(city)}&AllCity=`;
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = `Open the official list for ${city}`;
+    st.append('Washington: ', a, ' (pins are Idaho only)');
+  } else {
+    const a = document.createElement('a'); a.href = WA_ALL; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = 'Open the Washington statewide search';
+    st.append(a, ' (pins are Idaho only)');
+  }
+  waLastCity = city;
+}
 const sorIcon = n => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
   html:`<div class="sorpin">${n > 1 ? n : 'R'}</div>`});
 const titleOff = s => String(s || '').toLowerCase().replace(/\b(u)\/(\d+)/g, 'under $2').replace(/(^|\s)\S/g, c => c.toUpperCase());
@@ -497,7 +522,11 @@ function sorPopup(l, when){
 async function loadSor(force){
   if (!$('t-sor').checked) return;
   const c = map.getCenter();
-  if (!IDAHO.contains(c)) { sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Idaho only. For Washington use the statewide search below.'; return; }
+  if (!IDAHO.contains(c)) {
+    sorLayer.clearLayers(); sorLast = null;
+    if (WASH.contains(c)) return waCityLink(c);
+    $('st-sor').textContent = 'Pins are Idaho only'; return;
+  }
   if (map.getZoom() < 10) { $('st-sor').textContent = 'Zoom in to a town to search'; return; }
   const rad = +$('sorRad').value;
   if (!force && sorLast && sorLast.rad === rad && c.distanceTo(sorLast.c) < rad * 1609 * 0.5) return;
