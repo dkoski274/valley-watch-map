@@ -2054,7 +2054,7 @@ function grPopup(c){
     ${head('Crime', s.crime)}${row('Homicides per 100,000', hom ? `${hom.value} (${hom.year}${old ? ', older data' : ''})` : 'Not reported')}
     ${head('Natural hazards', s.natural)}${row('INFORM natural hazard', ten('HA.NAT'))}${row('Biggest', nat)}
     ${head('Health & stability', s.health)}${row('Epidemic risk', ten('HA.NAT.EPI'))}${row('Lack of health care access', ten('CC.INF.AHC'))}${row('Governance gaps', ten('CC.INS.GOV'))}
-    </table>${now.length || who.length ? `<p class="note" style="color:#c92a2a"><b>Happening now</b><br>${now.map(esc).join('<br>')}${who.length ? (now.length ? '<br>' : '') + 'WHO outbreak notice: ' + who.join('<br>') : ''}</p>` : '<p class="note">No conflict news, major disaster alerts, strong earthquakes or WHO outbreak notices this week.</p>'}
+    </table>${now.length || who.length ? `<p class="note" style="color:#c92a2a"><b>Happening now</b><br>${now.map(esc).join('<br>')}${who.length ? (now.length ? '<br>' : '') + who.map(w => 'WHO outbreak notice: ' + w).join('<br>') : ''}</p>` : '<p class="note">No conflict news, major disaster alerts, strong earthquakes or WHO outbreak notices this week.</p>'}
     <a href="https://drmkc.jrc.ec.europa.eu/inform-index" target="_blank" rel="noopener">INFORM Risk Index (${esc(grData.edition || '')})</a></div>`;
 }
 function grDraw(){
@@ -2103,8 +2103,8 @@ async function grRegionSync(){
   const iso = f && grByNum[f.id] ? grByNum[f.id].iso : null;
   if (iso === grRegIso) return;
   grRegIso = iso; grRegions.clearLayers(); grDraw();
-  if (!iso) return;
-  const prev = $('st-gr').textContent.replace(/ · Regions:.*$/, '');
+  if (!iso) { $('st-gr').textContent = $('st-gr').textContent.replace(/ · (Regions|No regional detail).*$/, ''); return; }
+  const prev = $('st-gr').textContent.replace(/ · (Regions|No regional detail).*$/, '');
   $('st-gr').textContent = prev + ` · Regions: loading ${grByNum[f.id].name}…`;
   try {
     if (!grRegCache[iso]) {
@@ -2130,11 +2130,12 @@ async function grRegionSync(){
         l.bindTooltip(`${name}: ${list.length ? list.length + ' recent event' + (list.length > 1 ? 's' : '') : 'nothing reported this week'}`, {sticky:true});
         l.on('click', e => { if (typeof adding !== 'undefined' && adding) return;
           const rows = list.sort((a, b) => (b.d || 0) - (a.d || 0)).slice(0, 8).map(i => `<li>${/^https:\/\//.test(i.url || '') ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.t)}</a>` : esc(i.t)}${i.d ? ` <span class="note">${esc(agoText(i.d))}</span>` : ''}</li>`).join('');
-          L.popup({maxWidth:320}).setLatLng(e.latlng).setContent(`<div class="pp ctrypop"><b>${esc(name)}</b><span class="note">${esc(grByNum[f.id].name)} · last 7 days</span>${rows ? `<ul style="margin:6px 0 0;padding-left:18px">${rows}</ul>` : '<p class="note">No conflict news, major disaster alerts or strong earthquakes reported here this week.</p>'}<p class="note">For the country's long-term scores, tap outside the regions or zoom out.</p></div>`).openOn(map); });
+          L.popup({maxWidth:320}).setLatLng(e.latlng).setContent(`<div class="pp ctrypop"><b>${esc(name)}</b><span class="note">${esc(grByNum[f.id].name)} · last 7 days</span>${rows ? `<ul style="margin:6px 0 0;padding-left:18px">${rows}</ul>` : '<p class="note">No conflict news, major disaster alerts or strong earthquakes reported here this week.</p>'}<button type="button" class="grCountryBtn" data-iso="${esc(iso)}" data-ll="${e.latlng.lat},${e.latlng.lng}" style="margin-top:8px">${esc(grByNum[f.id].name)}'s risk scores</button></div>`).openOn(map); });
       }}).addTo(grRegions);
     $('st-gr').textContent = prev + ` · Regions of ${grByNum[f.id].name}: ${active} with activity this week`;
   } catch(e) { $('st-gr').textContent = prev + ` · No regional detail for ${grByNum[f.id].name} (${e.message})`; }
 }
+map.getContainer().addEventListener('click', e => { const b = e.target.closest('.grCountryBtn'); if (!b || !grData) return; const c = grData.countries[b.dataset.iso]; if (c) L.popup({maxWidth:340}).setLatLng(b.dataset.ll.split(',').map(Number)).setContent(grPopup(c)).openOn(map); });
 $('grTop').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const c = grData.countries[b.dataset.iso]; const f = c && grFeats.find(x => grByNum[x.id] === c); if (f) map.flyToBounds([[f.bx[1], f.bx[0]], [f.bx[3], f.bx[2]]], {maxZoom:5}); });
 $('t-gr').addEventListener('change', () => { hazToggle('gr', $('t-gr').checked, () => every('gr', () => { grLiveAt = 0; loadGr(); }, 30 * 6e4), [grLayer, grRegions], 'gr'); if (!$('t-gr').checked) grRegIso = null; });
 $('grMode').value = store.get('grMode', 'overall');
