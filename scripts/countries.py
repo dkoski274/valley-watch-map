@@ -40,6 +40,7 @@ def world_bank(indicator):
 def plain(s, n=600):
     s = re.sub(r"<[^>]+>", " ", s or "")
     s = html.unescape(re.sub(r"\s+", " ", s)).strip()
+    s = re.sub(r"\s+([,.;:!?)])", r"\1", s).replace("( ", "(")
     return (s[:n].rsplit(" ", 1)[0] + "…") if len(s) > n else s
 
 
