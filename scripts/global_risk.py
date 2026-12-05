@@ -102,7 +102,16 @@ def main():
                   "bolivia (plurinational state of)": "BOL", "venezuela (bolivarian republic of)": "VEN", "republic of korea": "KOR", "russian federation": "RUS",
                   "united states of america": "USA", "occupied palestinian territory": "PSE", "côte d'ivoire": "CIV", "cote d'ivoire": "CIV"})
 
-    edition, inf = inform()
+    try:
+        edition, inf = inform()
+        if len(inf) < 100:
+            raise RuntimeError(f"only {len(inf)} countries from INFORM")
+    except Exception as e:
+        # INFORM is updated twice a year and its server is often slow: keep the last good scores
+        print("INFORM unavailable, reusing the previous scores:", e, file=sys.stderr)
+        prev = json.load(open(OUT))
+        edition = prev.get("edition", "INFORM")
+        inf = {iso: c.get("inform") or {} for iso, c in prev.get("countries", {}).items() if c.get("inform")}
     hom = world_bank("VC.IHR.PSRC.P5")
     try:
         who = who_outbreaks(names)
