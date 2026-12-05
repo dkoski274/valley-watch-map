@@ -273,6 +273,65 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     <div class="sub"><div class="alerts" id="alerts"></div></div>
 
     <div class="layer">
+      <span class="dot" style="background:#e8590c"></span>
+      <span class="lname">Wildfires<span class="status" id="st-fire">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-fire"><span></span></label>
+    </div>
+    <div class="sub" id="sub-fire" hidden>
+      <label class="row"><input type="checkbox" id="fireSmall"> Include fires under 10 acres</label>
+      <p class="note">Active wildfires from the National Interagency Fire Center (all agencies), with mapped fire perimeters where crews have drawn them. Circle size is acres burned. Updates every 10 minutes.</p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#7048e8"></span>
+      <span class="lname">Earthquakes<span class="status" id="st-eq">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-eq"><span></span></label>
+    </div>
+    <div class="sub" id="sub-eq" hidden>
+      <select id="eqFeed" aria-label="Earthquake time window" style="width:100%">
+        <option value="all_day">Past day, all sizes</option>
+        <option value="2.5_week" selected>Past week, magnitude 2.5 and up</option>
+        <option value="4.5_month">Past 30 days, magnitude 4.5 and up</option>
+        <option value="significant_month">Past 30 days, significant only</option>
+      </select>
+      <div class="cenkey" id="eqKey"></div>
+      <p class="note">From the U.S. Geological Survey, worldwide, within minutes. Circle size is magnitude; color is how recent. Updates every 5 minutes.</p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#ff7e00"></span>
+      <span class="lname">Air quality &amp; smoke<span class="status" id="st-aq">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-aq"><span></span></label>
+    </div>
+    <div class="sub" id="sub-aq" hidden>
+      <label class="row"><input type="checkbox" id="aqSmoke" checked> Wildfire smoke seen by satellite today</label>
+      <div class="cenkey" id="aqKey"></div>
+      <p class="note">Air Quality Index from EPA AirNow monitors (ozone and particle pollution, latest hour). Smoke areas are traced by NOAA analysts from satellite images, as light, medium or heavy. Updates every 15 minutes.</p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#1c7ed6"></span>
+      <span class="lname">Rivers &amp; floods<span class="status" id="st-riv">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-riv"><span></span></label>
+    </div>
+    <div class="sub" id="sub-riv" hidden>
+      <label class="row"><input type="checkbox" id="rivZones"> FEMA flood zones (zoom in to a neighborhood)</label>
+      <div class="cenkey" id="rivKey"></div>
+      <p class="note">River and stream gauges from NOAA's National Water Prediction Service, colored by flood stage now; tap one for its height, flow, forecast and chart. Flood zones are FEMA's official flood maps: dark blue is the 100-year floodplain (1% chance a year), light blue the 500-year (0.2%).</p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#c92a2a"></span>
+      <span class="lname">Flight restrictions<span class="status" id="st-tfr">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-tfr"><span></span></label>
+    </div>
+    <div class="sub" id="sub-tfr" hidden>
+      <label class="row"><input type="checkbox" id="tfrUas" checked> Drone no-fly zones (national security, zoom in)</label>
+      <div class="cenkey" id="tfrKey"></div>
+      <p class="note">FAA temporary flight restrictions (fires, VIP visits, security, space launches, events), checked every 15 minutes, plus the FAA's permanent national-security drone restrictions over military and federal sites. For planning a flight, confirm with the FAA's B4UFLY app or a NOTAM briefing; this map is not an official briefing.</p>
+    </div>
+
+    <div class="layer">
       <span class="dot" style="background:var(--traf)"></span>
       <span class="lname">Traffic<span class="status" id="st-traf">Needs a free TomTom key</span></span>
       <label class="sw"><input type="checkbox" id="t-traf"><span></span></label>
@@ -795,7 +854,6 @@ map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBo
 /* ---------- FBI crime rates by agency (fbi-data branch, refreshed hourly in batches from the FBI Crime Data Explorer) ---------- */
 const FBI_RAW = 'https://raw.githubusercontent.com/dkoski274/valley-watch-map/fbi-data/';
 const fbiLayer = L.layerGroup();
-const fbiCanvas = L.canvas({padding:0.3});
 let fbiIdx = null, fbiPos = {}, fbiEndI = 0, fbiBig = null;
 const fbiStates = {}, fbiPending = {};
 const FBI_BANDS = [
@@ -902,7 +960,7 @@ async function drawFbi(){
     const nth = seen[k] = (seen[k] || 0) + 1;
     const off = nth > 1 ? [Math.cos(nth * 2.1) * 0.012 * Math.ceil(nth / 6), Math.sin(nth * 2.1) * 0.016 * Math.ceil(nth / 6)] : [0, 0];
     const r = Math.max(zoomedOut ? 3.5 : 5, Math.min(22, (zoomedOut ? 1 : 4) + Math.sqrt(a.pop) / 40));
-    const m = L.circleMarker([a.lat + off[0], a.lng + off[1]], {renderer:fbiCanvas, radius:r, color:'#fff', weight:1.2, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? .85 : .5});
+    const m = L.circleMarker([a.lat + off[0], a.lng + off[1]], {radius:r, color:'#fff', weight:1.2, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? .85 : .5});
     m.bindTooltip(`${a.name}, ${a.state}: ${s.rate == null || s.months < 6 ? 'not enough months reported' : Math.round(s.rate).toLocaleString() + ' per 100,000'}`, {direction:'top', opacity:.9});
     m.bindPopup(() => fbiPopup(a), {maxWidth:320});
     m.addTo(fbiLayer);
@@ -1387,6 +1445,288 @@ $('relayForm').addEventListener('submit', e => {
   if ($('t-air').checked) loadAir();
 });
 
+/* ---------- hazards: wildfires, earthquakes, air quality & smoke, rivers & floods, flight restrictions ---------- */
+map.createPane('hazard'); map.getPane('hazard').style.zIndex = 320;
+const legendRows = (el, rows, round) => { el.textContent = ''; for (const [c, label] of rows) { const row = document.createElement('span'), sw = document.createElement('i'); sw.style.background = c; if (round) { sw.style.borderRadius = '50%'; sw.style.width = '12px'; } row.append(sw, label); el.append(row); } };
+const agoText = ms => { const m = Math.round((Date.now() - ms) / 6e4); return m < 60 ? `${Math.max(1, m)} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`; };
+const viewBox = (pad = 0.1) => { const b = map.getBounds().pad(pad); return [Math.max(-180, b.getWest()), Math.max(-85, b.getSouth()), Math.min(180, b.getEast()), Math.min(85, b.getNorth())]; };
+const envParams = box => ({geometry: box.map(v => v.toFixed(4)).join(','), geometryType:'esriGeometryEnvelope', inSR:'4326', spatialRel:'esriSpatialRelIntersects'});
+async function agol(url, params){
+  const q = new URLSearchParams({where:'1=1', outSR:'4326', f:'geojson', ...params});
+  const j = await (await fetch(url + '/query?' + q)).json();
+  if (j.error) throw new Error(j.error.message || 'query failed');
+  return j.features || [];
+}
+function hazToggle(name, on, start, layers, timer){
+  $('sub-' + name).hidden = !on; store.set('on-' + name, on);
+  if (on) { layers.forEach(l => l.addTo(map)); start(); }
+  else { if (timer) stop(timer); layers.forEach(l => { map.removeLayer(l); l.clearLayers && l.clearLayers(); }); $('st-' + name).textContent = 'Off'; }
+}
+
+/* wildfires: NIFC WFIGS current incidents and perimeters */
+const WFIGS = 'https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/';
+const fireLayer = L.layerGroup(), firePerim = L.layerGroup();
+let fireSeq = 0;
+const fireIcon = acres => { const s = Math.round(Math.max(18, Math.min(44, 14 + Math.sqrt(acres || 0) / 3))); return L.divIcon({className:'', iconSize:[s, s], iconAnchor:[s / 2, s / 2],
+  html:`<svg viewBox="0 0 24 24" width="${s}" height="${s}"><circle cx="12" cy="12" r="11" fill="#e8590c" stroke="#fff" stroke-width="1.6"/><path d="M12 5c1 2.6-1.6 3.6-1.6 6 0 1 .6 1.7 1.3 1.9-.3-1.4.8-2.3 1.6-3.2.9 1.2 2.7 2.6 2.7 4.6a4 4 0 0 1-8 0c0-2.8 2.2-4.4 4-9.3z" fill="#fff"/></svg>`}); };
+function firePopup(p){
+  const acres = p.IncidentSize ?? p.DiscoveryAcres;
+  const rows = [
+    ['Size', acres != null ? Math.round(acres).toLocaleString() + ' acres' : ''],
+    ['Contained', p.PercentContained != null ? p.PercentContained + '%' : 'Not reported'],
+    ['Started', p.FireDiscoveryDateTime ? new Date(p.FireDiscoveryDateTime).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}) : ''],
+    ['Cause', p.FireCauseGeneral || p.FireCause || ''],
+    ['Where', [p.POOCity, p.POOCounty && p.POOCounty + ' County', (p.POOState || '').replace(/^US-/, '')].filter(Boolean).join(', ')],
+    ['Land', p.POOLandownerKind || p.POOLandownerCategory || ''],
+    ['Agency', p.POOProtectingAgency || ''],
+    ['Updated', p.ModifiedOnDateTime_dt ? agoText(p.ModifiedOnDateTime_dt) : ''],
+  ].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  const name = titleOff(p.IncidentName || 'Unnamed fire') + (/fire$/i.test(p.IncidentName || '') ? '' : ' Fire');
+  return `<div class="pp ctrypop"><b>${esc(name)}</b><table>${rows}</table><a href="https://inciweb.wildfire.gov/" target="_blank" rel="noopener">InciWeb (larger fires)</a></div>`;
+}
+async function loadFire(){
+  if (!$('t-fire').checked) return;
+  const my = ++fireSeq;
+  try {
+    const where = "IncidentTypeCategory IN ('WF','CX')" + ($('fireSmall').checked ? '' : ' AND IncidentSize >= 10');
+    const [pts, per] = await Promise.all([
+      agol(WFIGS + 'WFIGS_Incident_Locations_Current/FeatureServer/0', {where, outFields:'IncidentName,IncidentSize,DiscoveryAcres,PercentContained,FireDiscoveryDateTime,FireCause,FireCauseGeneral,POOCity,POOCounty,POOState,POOLandownerKind,POOLandownerCategory,POOProtectingAgency,ModifiedOnDateTime_dt', resultRecordCount:'4000'}),
+      map.getZoom() >= 6 ? agol(WFIGS + 'WFIGS_Interagency_Perimeters_Current/FeatureServer/0', {...envParams(viewBox()), outFields:'poly_IncidentName,attr_IncidentName,poly_GISAcres,attr_PercentContained', maxAllowableOffset:(360 / (256 * 2 ** map.getZoom())).toFixed(6), geometryPrecision:'5'}) : Promise.resolve([]),
+    ]);
+    if (my !== fireSeq) return;
+    fireLayer.clearLayers(); firePerim.clearLayers();
+    L.geoJSON({type:'FeatureCollection', features:per}, {pane:'hazard', style:{color:'#c92a2a', weight:2, fillColor:'#ff6b6b', fillOpacity:.25},
+      onEachFeature:(f, l) => { const p = f.properties; l.bindTooltip(`${titleOff(p.poly_IncidentName || p.attr_IncidentName || 'Fire')} perimeter · ${p.poly_GISAcres ? Math.round(p.poly_GISAcres).toLocaleString() + ' acres' : ''}`, {sticky:true}); }}).addTo(firePerim);
+    for (const f of pts) {
+      if (!f.geometry) continue;
+      const p = f.properties, [lng, lat] = f.geometry.coordinates;
+      const acres = p.IncidentSize ?? p.DiscoveryAcres;
+      L.marker([lat, lng], {icon:fireIcon(acres), zIndexOffset:300}).bindTooltip(`${titleOff(p.IncidentName || 'Fire')}: ${acres != null ? Math.round(acres).toLocaleString() + ' acres' : 'size not reported'}${p.PercentContained != null ? ', ' + p.PercentContained + '% contained' : ''}`, {direction:'top'}).bindPopup(() => firePopup(p), {maxWidth:300}).addTo(fireLayer);
+    }
+    const inView = pts.filter(f => f.geometry && map.getBounds().contains([f.geometry.coordinates[1], f.geometry.coordinates[0]])).length;
+    $('st-fire').textContent = `${pts.length.toLocaleString()} active in the US · ${inView} in view` + (map.getZoom() < 6 ? ' · zoom in for perimeters' : '') + ` · ${hhmm(new Date())}`;
+  } catch(e) { if (my === fireSeq) $('st-fire').textContent = 'Fire data unavailable · ' + e.message; }
+}
+$('t-fire').addEventListener('change', () => hazToggle('fire', $('t-fire').checked, () => every('fire', loadFire, 10 * 6e4), [firePerim, fireLayer], 'fire'));
+$('fireSmall').checked = store.get('fireSmall', false);
+$('fireSmall').onchange = () => { store.set('fireSmall', $('fireSmall').checked); loadFire(); };
+
+/* earthquakes: USGS GeoJSON summary feeds */
+const eqLayer = L.layerGroup();
+let eqSeq = 0;
+const EQ_AGE = [[36e5, '#c92a2a', 'Past hour'], [864e5, '#f76707', 'Past day'], [6048e5, '#fab005', 'Past week'], [Infinity, '#adb5bd', 'Older']];
+async function loadEq(){
+  if (!$('t-eq').checked) return;
+  const my = ++eqSeq, feed = $('eqFeed').value;
+  try {
+    const j = await (await fetch(`https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feed}.geojson`)).json();
+    if (my !== eqSeq) return;
+    eqLayer.clearLayers();
+    const feats = (j.features || []).slice().sort((a, b) => (b.properties.mag || 0) - (a.properties.mag || 0));
+    for (const f of feats) {
+      const p = f.properties, [lng, lat, depth] = f.geometry.coordinates, mag = p.mag ?? 0;
+      const age = Date.now() - p.time, col = EQ_AGE.find(a => age < a[0])[1];
+      const r = Math.max(3, Math.min(30, 1.6 * Math.pow(1.6, mag)));
+      const html = () => {
+        const rows = [
+          ['Magnitude', `${mag.toFixed(1)} ${p.magType || ''}`.trim()],
+          ['When', new Date(p.time).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}) + ` (${agoText(p.time)})`],
+          ['Depth', depth != null ? `${depth.toFixed(1)} km (${(depth * 0.621).toFixed(1)} mi)` : ''],
+          ['Felt reports', p.felt ? p.felt.toLocaleString() : ''],
+          ['Shaking (MMI)', p.mmi ? p.mmi.toFixed(1) : ''],
+          ['Alert level', p.alert ? p.alert[0].toUpperCase() + p.alert.slice(1) : ''],
+          ['Tsunami', p.tsunami ? 'Possible: check tsunami.gov' : ''],
+          ['Reviewed', p.status === 'reviewed' ? 'Yes, by a seismologist' : 'Not yet (automatic)'],
+        ].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+        return `<div class="pp ctrypop"><b>${esc(p.title || p.place || 'Earthquake')}</b><table>${rows}</table>${/^https:\/\//.test(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">USGS event page · Did you feel it?</a>` : ''}</div>`;
+      };
+      L.circleMarker([lat, lng], {radius:r, color:'#fff', weight:1, fillColor:col, fillOpacity:.75}).bindTooltip(`M${mag.toFixed(1)} · ${p.place || ''} · ${agoText(p.time)}`, {direction:'top'}).bindPopup(html, {maxWidth:300}).addTo(eqLayer);
+    }
+    const near = feats.filter(f => map.getBounds().contains([f.geometry.coordinates[1], f.geometry.coordinates[0]])).length;
+    $('st-eq').textContent = `${feats.length.toLocaleString()} worldwide · ${near} in view · ${hhmm(new Date())}`;
+  } catch(e) { if (my === eqSeq) $('st-eq').textContent = 'USGS feed unavailable · ' + e.message; }
+}
+legendRows($('eqKey'), EQ_AGE.slice(0, 3).map(([, c, l]) => [c, l]).concat([['#adb5bd', 'Older']]), true);
+$('t-eq').addEventListener('change', () => hazToggle('eq', $('t-eq').checked, () => every('eq', loadEq, 5 * 6e4), [eqLayer], 'eq'));
+$('eqFeed').value = store.get('eqFeed', '2.5_week');
+$('eqFeed').onchange = () => { store.set('eqFeed', $('eqFeed').value); loadEq(); };
+
+/* air quality: EPA AirNow monitors; smoke: NOAA Hazard Mapping System */
+const AIRNOW = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Air_Now_Current_Monitors_Ozone_and_PM/FeatureServer/0';
+const HMS = 'https://services2.arcgis.com/C8EMgrsFcRFL6LrL/arcgis/rest/services/NOAA_Satellite_Smoke_Detection_(v1)/FeatureServer/0';
+const aqLayer = L.layerGroup(), smokeLayer = L.layerGroup();
+const AQI = [[50, '#00e400', 'Good', '#1b1b1b'], [100, '#ffff00', 'Moderate', '#1b1b1b'], [150, '#ff7e00', 'Unhealthy for sensitive groups', '#1b1b1b'], [200, '#ff0000', 'Unhealthy', '#fff'], [300, '#8f3f97', 'Very unhealthy', '#fff'], [Infinity, '#7e0023', 'Hazardous', '#fff']];
+const aqiBand = v => AQI.find(b => v <= b[0]);
+const SMOKE = {Light:['#adb5bd', .25], Medium:['#868e96', .35], Heavy:['#495057', .45]};
+let aqSeq = 0, aqAll = null, aqAt = 0;
+function drawAq(){
+  aqLayer.clearLayers();
+  if (!aqAll) return 0;
+  const view = map.getBounds().pad(0.2), labels = map.getZoom() >= 8;
+  let n = 0;
+  for (const f of aqAll) {
+    const p = f.properties, aqi = p.OZONEPM_AQI;
+    if (aqi == null || !f.geometry) continue;
+    const [lng, lat] = f.geometry.coordinates;
+    if (!view.contains([lat, lng])) continue;
+    const b = aqiBand(aqi);
+    const pop = () => {
+      const rows = [
+        ['Air Quality Index', `${aqi} · ${b[2]}`],
+        ['Particles (PM2.5)', p.PM25_AQI != null ? `AQI ${Math.round(p.PM25_AQI)}` + (p.PM25 != null ? ` · ${p.PM25} µg/m³` : '') : ''],
+        ['Ozone', p.OZONE_AQI != null ? `AQI ${Math.round(p.OZONE_AQI)}` + (p.OZONE != null ? ` · ${p.OZONE} ppb` : '') : ''],
+        ['Coarse particles (PM10)', p.PM10_AQI != null ? `AQI ${Math.round(p.PM10_AQI)}` : ''],
+        ['Measured', p.LocalTimeString || ''],
+        ['Reported by', p.DataSource || ''],
+      ].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+      return `<div class="pp ctrypop"><b>${esc(titleOff(p.SiteName || 'Air monitor'))}</b><span class="note">${esc(p.ReportingArea_PipeDelimited || '')}</span><table>${rows}</table><a href="https://www.airnow.gov/" target="_blank" rel="noopener">AirNow forecasts and health advice</a></div>`;
+    };
+    const m = labels
+      ? L.marker([lat, lng], {icon:L.divIcon({className:'', iconSize:[30, 22], iconAnchor:[15, 11], html:`<div style="background:${b[1]};color:${b[3]};border:1.5px solid #fff;border-radius:11px;font:700 12px/19px system-ui;text-align:center;box-shadow:0 1px 3px #0005">${aqi}</div>`})})
+      : L.circleMarker([lat, lng], {radius:5, color:'#fff', weight:1, fillColor:b[1], fillOpacity:.9});
+    m.bindTooltip(`${titleOff(p.SiteName || 'Monitor')}: AQI ${aqi}, ${b[2]}`, {direction:'top'}).bindPopup(pop, {maxWidth:300}).addTo(aqLayer);
+    n++;
+  }
+  return n;
+}
+async function loadAq(){
+  if (!$('t-aq').checked) return;
+  const my = ++aqSeq;
+  try {
+    const [mon, smoke] = await Promise.all([
+      aqAll && Date.now() - aqAt < 10 * 6e4 ? Promise.resolve(aqAll) : agol(AIRNOW, {outFields:'SiteName,ReportingArea_PipeDelimited,DataSource,LocalTimeString,OZONEPM_AQI,PM25,PM25_AQI,OZONE,OZONE_AQI,PM10_AQI', resultRecordCount:'5000'}),
+      $('aqSmoke').checked ? agol(HMS, {...envParams(viewBox(0.3)), outFields:'Density,Start,End_,Satellite', maxAllowableOffset:(360 / (256 * 2 ** map.getZoom())).toFixed(6), geometryPrecision:'4'}) : Promise.resolve([]),
+    ]);
+    if (my !== aqSeq) return;
+    if (mon !== aqAll) { aqAll = mon; aqAt = Date.now(); }
+    smokeLayer.clearLayers();
+    const order = {Light:0, Medium:1, Heavy:2};
+    L.geoJSON({type:'FeatureCollection', features:smoke.slice().sort((a, b) => (order[a.properties.Density] ?? 0) - (order[b.properties.Density] ?? 0))}, {pane:'hazard', interactive:false,
+      style: f => { const s = SMOKE[f.properties.Density] || SMOKE.Light; return {stroke:false, fillColor:s[0], fillOpacity:s[1]}; }}).addTo(smokeLayer);
+    const n = drawAq();
+    const hv = smoke.filter(f => f.properties.Density === 'Heavy').length;
+    $('st-aq').textContent = `${n.toLocaleString()} monitors in view` + ($('aqSmoke').checked ? ` · ${smoke.length ? smoke.length + ' smoke areas' + (hv ? ` (${hv} heavy)` : '') : 'no smoke mapped in view today'}` : '') + ` · ${hhmm(new Date())}`;
+  } catch(e) { if (my === aqSeq) $('st-aq').textContent = 'Air data unavailable · ' + e.message; }
+}
+legendRows($('aqKey'), AQI.map(([max, c, label], i) => [c, `${label} (${i ? AQI[i - 1][0] + 1 : 0}${isFinite(max) ? '–' + max : '+'})`]).concat([['#868e96', 'Smoke (light to heavy)']]), true);
+$('t-aq').addEventListener('change', () => hazToggle('aq', $('t-aq').checked, () => every('aq', loadAq, 15 * 6e4), [smokeLayer, aqLayer], 'aq'));
+$('aqSmoke').checked = store.get('aqSmoke', true);
+$('aqSmoke').onchange = () => { store.set('aqSmoke', $('aqSmoke').checked); loadAq(); };
+
+/* rivers: NOAA National Water Prediction Service gauges; FEMA National Flood Hazard Layer */
+const NWPS = 'https://api.water.noaa.gov/nwps/v1/gauges';
+const rivLayer = L.layerGroup();
+const RIV_ZOOM = 7;
+const FLOOD = {
+  major:['#a61e4d', 'Major flooding'], moderate:['#e03131', 'Moderate flooding'], minor:['#f76707', 'Minor flooding'],
+  action:['#fab005', 'Near flood stage (action)'], no_flooding:['#1c7ed6', 'Normal'], not_defined:['#74c0fc', 'No flood stage set'],
+  obs_not_current:['#adb5bd', 'No recent reading'], out_of_service:['#adb5bd', 'Out of service'], low_water:['#1c7ed6', 'Low water'],
+};
+const floodOf = c => FLOOD[c] || FLOOD.not_defined;
+let rivSeq = 0;
+function rivPopup(g){
+  const o = (g.status || {}).observed || {}, fc = (g.status || {}).forecast || {};
+  const val = (v, u) => v == null || v < -900 ? '' : `${(+v).toLocaleString(undefined, {maximumFractionDigits:2})} ${u || ''}`.trim();
+  const rows = [
+    ['Now', [val(o.primary, o.primaryUnit), val(o.secondary, o.secondaryUnit)].filter(Boolean).join(' · ')],
+    ['Status', floodOf(o.floodCategory)[1]],
+    ['Reading', o.validTime ? new Date(o.validTime).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}) : ''],
+    ['Forecast peak', fc.primary != null && fc.primary > -900 ? [val(fc.primary, fc.primaryUnit), val(fc.secondary, fc.secondaryUnit)].filter(Boolean).join(' · ') + (fc.floodCategory && fc.floodCategory !== 'not_defined' ? ' · ' + floodOf(fc.floodCategory)[1] : '') : ''],
+  ].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  const lid = String(g.lid || '').replace(/[^A-Za-z0-9]/g, '');
+  return `<div class="pp ctrypop"><b>${esc(g.name || lid)}</b><span class="note">${esc(lid)} · ${esc((g.state || {}).abbreviation || '')}</span><table>${rows}</table>
+    <img src="https://water.noaa.gov/resources/hydrographs/${lid.toLowerCase()}_hg.png" alt="River level chart for ${esc(g.name || lid)}" style="width:100%;margin-top:6px;border-radius:6px" loading="lazy" onerror="this.remove()">
+    <a href="https://water.noaa.gov/gauges/${encodeURIComponent(lid)}" target="_blank" rel="noopener">Full gauge page on water.noaa.gov</a></div>`;
+}
+async function loadRiv(){
+  if (!$('t-riv').checked) return;
+  const my = ++rivSeq;
+  if (map.getZoom() < RIV_ZOOM) { rivLayer.clearLayers(); $('st-riv').textContent = 'Zoom in to see river gauges'; return; }
+  const [w, s, e, n] = viewBox(0.15);
+  try {
+    const j = await (await fetch(`${NWPS}?bbox.xmin=${w.toFixed(3)}&bbox.ymin=${s.toFixed(3)}&bbox.xmax=${e.toFixed(3)}&bbox.ymax=${n.toFixed(3)}&srid=EPSG_4326`)).json();
+    if (my !== rivSeq) return;
+    rivLayer.clearLayers();
+    const gauges = j.gauges || [];
+    const rank = c => ['major', 'moderate', 'minor', 'action'].indexOf(c);
+    let flooding = 0;
+    for (const g of gauges.slice().sort((a, b) => rank(((a.status || {}).observed || {}).floodCategory) - rank(((b.status || {}).observed || {}).floodCategory))) {
+      if (g.latitude == null) continue;
+      const cat = ((g.status || {}).observed || {}).floodCategory, [col, label] = floodOf(cat);
+      if (['major', 'moderate', 'minor'].includes(cat)) flooding++;
+      const big = ['major', 'moderate', 'minor', 'action'].includes(cat);
+      L.marker([g.latitude, g.longitude], {zIndexOffset: big ? 200 : 0, icon:L.divIcon({className:'', iconSize:[big ? 18 : 13, big ? 18 : 13], iconAnchor:[big ? 9 : 6.5, big ? 9 : 6.5],
+        html:`<div style="width:100%;height:100%;background:${col};border:2px solid #fff;transform:rotate(45deg);border-radius:2px;box-shadow:0 1px 3px #0006"></div>`})})
+        .bindTooltip(`${g.name}: ${label}`, {direction:'top'}).bindPopup(() => rivPopup(g), {maxWidth:320}).addTo(rivLayer);
+    }
+    $('st-riv').textContent = `${gauges.length} gauges in view` + (flooding ? ` · ${flooding} flooding` : ' · none flooding') + ` · ${hhmm(new Date())}`;
+  } catch(e) { if (my === rivSeq) $('st-riv').textContent = 'River data unavailable · ' + e.message; }
+}
+// FEMA flood zones as image tiles from the NFHL map service (layer 28, flood hazard zones)
+const NfhlLayer = L.TileLayer.extend({
+  getTileUrl(c){
+    const size = this.getTileSize(), nw = this._map.unproject([c.x * size.x, c.y * size.y], c.z), se = this._map.unproject([(c.x + 1) * size.x, (c.y + 1) * size.y], c.z);
+    const a = L.CRS.EPSG3857.project(nw), b = L.CRS.EPSG3857.project(se);
+    return `https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/export?bbox=${a.x},${b.y},${b.x},${a.y}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:28&dpi=96&f=image`;
+  }
+});
+const floodZones = new NfhlLayer('', {pane:'hazard', minZoom:12, maxZoom:20, maxNativeZoom:18, opacity:.55, attribution:'Flood zones: FEMA NFHL'});
+function rivZonesSync(){ const on = $('t-riv').checked && $('rivZones').checked; if (on) floodZones.addTo(map); else map.removeLayer(floodZones); }
+legendRows($('rivKey'), ['major', 'moderate', 'minor', 'action', 'no_flooding', 'not_defined', 'obs_not_current'].map(k => FLOOD[k]));
+$('t-riv').addEventListener('change', () => { hazToggle('riv', $('t-riv').checked, () => every('riv', loadRiv, 15 * 6e4), [rivLayer], 'riv'); rivZonesSync(); });
+$('rivZones').checked = store.get('rivZones', false);
+$('rivZones').onchange = () => { store.set('rivZones', $('rivZones').checked); rivZonesSync(); if ($('rivZones').checked && map.getZoom() < 12) toast('Zoom in to a neighborhood to see flood zones'); };
+
+/* flight restrictions: FAA TFRs (tfr-data branch, every 15 min) + FAA national security UAS restrictions */
+const TFR_URL = 'https://raw.githubusercontent.com/dkoski274/valley-watch-map/tfr-data/tfr.json';
+const UAS_NSR = 'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/DoD_Mar_13/FeatureServer/0';
+const tfrLayer = L.layerGroup(), uasLayer = L.layerGroup();
+const TFR_TYPES = [['SECURITY', '#c92a2a', 'Security'], ['VIP', '#9c36b5', 'VIP movement'], ['HAZARDS', '#e8590c', 'Hazards (fires, disasters)'], ['SPACE OPERATIONS', '#1971c2', 'Space operations'], ['', '#495057', 'Other (events, flight demos)']];
+const tfrColor = t => (TFR_TYPES.find(x => x[0] && String(t || '').toUpperCase().includes(x[0])) || TFR_TYPES[4])[1];
+let tfrSeq = 0;
+async function loadTfr(){
+  if (!$('t-tfr').checked) return;
+  const my = ++tfrSeq;
+  try {
+    const [j, uas] = await Promise.all([
+      fetch(TFR_URL + '?t=' + Math.floor(Date.now() / 3e5)).then(r => r.json()),
+      $('tfrUas').checked && map.getZoom() >= 8 ? agol(UAS_NSR, {...envParams(viewBox()), outFields:'Base,Facility,Branch,Proponent,Reason,Floor,Ceiling,POC,State'}) : Promise.resolve([]),
+    ]);
+    if (my !== tfrSeq) return;
+    tfrLayer.clearLayers(); uasLayer.clearLayers();
+    L.geoJSON({type:'FeatureCollection', features:uas}, {pane:'hazard', style:{color:'#5f3dc4', weight:1.2, dashArray:'4 3', fillColor:'#7950f2', fillOpacity:.12},
+      onEachFeature:(f, l) => { const p = f.properties; l.bindPopup(`<div class="pp ctrypop"><b>Drone restriction: ${esc(p.Facility || p.Base || '')}</b><span class="note">FAA national security UAS flight restriction</span><table>${[['Site', p.Base], ['Operator', [p.Proponent, p.Branch].filter(Boolean).join(' · ')], ['Reason', p.Reason], ['Altitudes', [p.Floor, p.Ceiling].filter(Boolean).join(' to ')], ['Contact', p.POC]].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table><span class="note">Drones may not fly here without FAA approval.</span></div>`, {maxWidth:300}); }}).addTo(uasLayer);
+    const lst = Array.isArray(j.list) ? j.list : [];
+    const byId = Object.fromEntries(lst.map(x => [String(x.notam_id), x]));
+    const shown = new Set();
+    L.geoJSON({type:'FeatureCollection', features:j.features || []}, {pane:'hazard',
+      style: f => ({color:tfrColor(f.properties.LEGAL), weight:2, fillColor:tfrColor(f.properties.LEGAL), fillOpacity:.15}),
+      onEachFeature:(f, l) => {
+        const p = f.properties, id = String(p.NOTAM_KEY || '').split('-')[0], info = byId[id] || p.list || {};
+        shown.add(id);
+        const detail = /^\d+\/\d+$/.test(id) ? `https://tfr.faa.gov/tfr3/?page=detail_${id.replace('/', '_')}` : 'https://tfr.faa.gov/';
+        l.bindTooltip(`${p.LEGAL || info.type || 'TFR'}: ${info.description || p.TITLE || ''}`, {sticky:true});
+        l.bindPopup(`<div class="pp ctrypop"><b>${esc(info.description || p.TITLE || 'Temporary flight restriction')}</b><table>${[['Type', titleOff(String(p.LEGAL || info.type || '').toLowerCase())], ['NOTAM', id], ['Area', [p.STATE || info.state, p.CNS_LOCATION_ID || info.facility].filter(Boolean).join(' · ')], ['Issued', info.creation_date || '']].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table><a href="${esc(detail)}" target="_blank" rel="noopener">Full NOTAM: altitudes and times</a></div>`, {maxWidth:300});
+      }}).addTo(tfrLayer);
+    const noShape = lst.filter(x => !shown.has(String(x.notam_id))).length;
+    $('st-tfr').textContent = `${(j.features || []).length} restricted areas in the US` + (noShape ? ` · ${noShape} more listed without a map shape` : '') + ($('tfrUas').checked ? (map.getZoom() >= 8 ? ` · ${uas.length} drone zones in view` : ' · zoom in for drone zones') : '') + ` · ${hhmm(new Date())}`;
+  } catch(e) { if (my === tfrSeq) $('st-tfr').textContent = 'Flight restrictions unavailable · ' + e.message; }
+}
+legendRows($('tfrKey'), TFR_TYPES.map(([, c, l]) => [c, l]).concat([['#7950f2', 'Drone no-fly zone']]));
+$('t-tfr').addEventListener('change', () => hazToggle('tfr', $('t-tfr').checked, () => every('tfr', loadTfr, 10 * 6e4), [uasLayer, tfrLayer], 'tfr'));
+$('tfrUas').checked = store.get('tfrUas', true);
+$('tfrUas').onchange = () => { store.set('tfrUas', $('tfrUas').checked); loadTfr(); };
+
+// reload view-dependent hazard layers after panning or zooming
+let hazMoveT;
+map.on('moveend', () => { clearTimeout(hazMoveT); hazMoveT = setTimeout(() => {
+  if ($('t-fire').checked) loadFire();
+  if ($('t-aq').checked) loadAq();
+  if ($('t-riv').checked) loadRiv();
+  if ($('t-tfr').checked && $('tfrUas').checked) loadTfr();
+  if ($('t-eq').checked) { const n = eqLayer.getLayers().filter(l => map.getBounds().contains(l.getLatLng())).length; $('st-eq').textContent = $('st-eq').textContent.replace(/· \d+ in view/, `· ${n} in view`); }
+}, 600); });
+
 /* ---------- layer switching + refresh loops ---------- */
 const timers = {};
 function every(name, fn, ms){ clearInterval(timers[name]); fn(); timers[name] = setInterval(() => { if (!document.hidden) fn(); }, ms); }
@@ -1419,6 +1759,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
+for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
 if (store.get('on-fbi', false)) { $('t-fbi').checked = true; $('sub-fbi').hidden = false; fbiLayer.addTo(map); loadFbi(); }
 if (store.get('on-cen', false)) { $('t-cen').checked = true; $('sub-cen').hidden = false; cenLayer.addTo(map); loadCensus(); }
 if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }
