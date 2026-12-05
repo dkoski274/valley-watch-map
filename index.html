@@ -22,7 +22,7 @@ body{font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;color:var(--ink);backg
 #map{position:absolute;inset:0}
 .panel{position:absolute;z-index:1000;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;box-shadow:0 2px 14px rgba(0,0,0,.25)}
 @media(min-width:760px){.panel{top:12px;left:12px;bottom:12px;width:340px;border-radius:12px}}
-@media(max-width:759px){.panel{left:0;right:0;bottom:0;max-height:62%;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom,0)}.panel.min{max-height:118px}}
+@media(max-width:759px){.panel{left:0;right:0;bottom:0;height:var(--sheet-h,45%);border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom,0);transition:height .25s ease;will-change:height}.panel.dragging{transition:none}.panel .body{flex:1;min-height:0}.grab,.panel .head{touch-action:none;cursor:grab}.leaflet-bottom.leaflet-right{bottom:calc(var(--sheet-px,0px) + 4px)}}
 .head{display:flex;align-items:center;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--line);cursor:default}
 .head h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.01em;flex:1}
 .wxnow{font-size:13px;color:var(--mute);white-space:nowrap}
@@ -639,7 +639,51 @@ $('locate').onclick = () => {
   navigator.geolocation.getCurrentPosition(p => { map.flyTo([p.coords.latitude, p.coords.longitude], 14); L.circleMarker([p.coords.latitude, p.coords.longitude], {radius:7, color:'#fff', weight:3, fillColor:'#2b9bf0', fillOpacity:1}).addTo(map); }, () => toast('Location permission denied'));
 };
 $('goto').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (!b) return; const [la, lo, z] = b.dataset.jump.split(',').map(Number); map.flyTo([la, lo], z); });
-$('grab').onclick = () => { $('panel').classList.toggle('min'); setTimeout(() => map.invalidateSize(), 200); };
+/* mobile bottom sheet: drag the handle or title bar down to shrink, up to grow */
+{
+  const panel = $('panel'), mq = matchMedia('(max-width:759px)');
+  const snaps = () => { const vh = innerHeight; const min = $('grab').offsetHeight + panel.querySelector('.head').offsetHeight + 2; return {min, mid:Math.round(vh*0.45), max:Math.round(vh*0.88)}; };
+  let state = store.get('sheet', 'min'), cur = 0;
+  const setH = h => { cur = h; panel.style.setProperty('--sheet-h', h + 'px'); document.documentElement.style.setProperty('--sheet-px', h + 'px'); };
+  const snapTo = name => { state = name; store.set('sheet', name); setH(snaps()[name]); $('grab').setAttribute('aria-label', name === 'min' ? 'Show options' : 'Hide options'); };
+  const apply = () => { if (mq.matches) snapTo(state); else { panel.style.removeProperty('--sheet-h'); document.documentElement.style.setProperty('--sheet-px', '0px'); } };
+  let startY = 0, startH = 0, lastY = 0, lastT = 0, vel = 0, moved = false, active = false;
+  const down = e => {
+    if (!mq.matches || e.target.closest('input,select,a') || (e.button !== undefined && e.button !== 0)) return;
+    active = true; moved = false; startY = lastY = e.clientY; startH = cur; lastT = e.timeStamp; vel = 0;
+    panel.classList.add('dragging');
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch(err){}
+  };
+  const move = e => {
+    if (!active) return;
+    const dy = e.clientY - startY;
+    if (Math.abs(dy) > 6) moved = true;
+    const {min, max} = snaps();
+    setH(Math.max(min, Math.min(max, startH - dy)));
+    const dt = e.timeStamp - lastT; if (dt > 0) vel = (e.clientY - lastY) / dt;
+    lastY = e.clientY; lastT = e.timeStamp;
+  };
+  const up = () => {
+    if (!active) return;
+    active = false; panel.classList.remove('dragging');
+    const sn = snaps();
+    if (!moved) { snapTo(state === 'min' ? 'mid' : 'min'); return; }
+    if (vel > 0.5) return snapTo(cur > sn.mid ? 'mid' : 'min');      // flicked down
+    if (vel < -0.5) return snapTo(cur < sn.mid ? 'mid' : 'max');     // flicked up
+    const near = Object.entries(sn).sort((a, b) => Math.abs(a[1] - cur) - Math.abs(b[1] - cur))[0][0];
+    snapTo(near);
+  };
+  for (const el of [$('grab'), panel.querySelector('.head')]) {
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+  $('grab').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); snapTo(state === 'min' ? 'mid' : 'min'); } });
+  addEventListener('resize', apply);
+  mq.addEventListener ? mq.addEventListener('change', apply) : mq.addListener(apply);
+  apply();
+}
 }
 </script>
 </body>
