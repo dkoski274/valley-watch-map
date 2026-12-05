@@ -790,7 +790,7 @@ const CEN_METRICS = {
   hisp:    {label:'Hispanic or Latino', get:a => a.B03002_calc_pctHispLatE, fmt:pct},
   fb:      {label:'Foreign-born', get:a => a.B05003_calc_pctFBE, fmt:pct},
 };
-const CEN_FIELDS = 'GEOID,NAME,State,County,ALAND,B01001_001E,B01002_001E,B01001_calc_pctLT18E,B01001_calc_pctGE65E,B03002_calc_pctHispLatE,B05003_calc_pctFBE,B19049_001E,B25002_001E,B25002_003E,B25003_calc_pctOwnE,B25058_001E,B25077_001E';
+const CEN_FIELDS_BASE = 'GEOID,NAME,ALAND,B01001_001E,B01002_001E,B01001_calc_pctLT18E,B01001_calc_pctGE65E,B03002_calc_pctHispLatE,B05003_calc_pctFBE,B19049_001E,B25002_001E,B25002_003E,B25003_calc_pctOwnE,B25058_001E,B25077_001E';
 const CEN_COLORS = ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c'];
 let cenSeq = 0, cenFeatures = [], cenLevel = -1, cenVintage = '';
 function cenLevelFor(z){ return z < 5 ? 0 : z < 9 ? 1 : 2; }
@@ -798,7 +798,7 @@ async function cenQuery(level, bounds, z){
   const tol = 360 / (256 * 2 ** z);   // about one pixel: plenty of detail, far less data
   const out = [];
   for (let offset = 0; offset < 4000; offset += 1000) {
-    const q = new URLSearchParams({where:'1=1', outFields:CEN_FIELDS, returnGeometry:'true', outSR:'4326', f:'geojson', maxAllowableOffset:tol.toFixed(6), geometryPrecision:'5', resultOffset:offset, resultRecordCount:1000});
+    const q = new URLSearchParams({where:'1=1', outFields:CEN_FIELDS_BASE + ['', ',State', ',State,County'][level], returnGeometry:'true', outSR:'4326', f:'geojson', maxAllowableOffset:tol.toFixed(6), geometryPrecision:'5', resultOffset:offset, resultRecordCount:1000});
     if (level > 0) { q.set('geometry', [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].map(v => v.toFixed(5)).join(',')); q.set('geometryType', 'esriGeometryEnvelope'); q.set('inSR', '4326'); q.set('spatialRel', 'esriSpatialRelIntersects'); }
     const j = await (await fetch(CEN_BASICS + level + '/query?' + q)).json();
     if (j.error) throw new Error(j.error.message || 'query failed');
