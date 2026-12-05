@@ -76,6 +76,10 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .crimepop li small{display:block;color:#5d6672;font-size:12px}
 .crimepop .cdot{width:10px;height:10px;border-radius:50%;margin-top:5px}
 .crimepop .note{display:block;margin:2px 0 0}
+.sorpin{width:24px;height:24px;border-radius:6px;background:#334155;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);color:#fff;font:700 11px/20px "Hanken Grotesk",sans-serif;text-align:center}
+.sorpop ul{list-style:none;margin:8px 0;padding:0;max-height:220px;overflow-y:auto;display:grid;gap:8px}
+.sorpop li{font-size:13.5px;border-left:3px solid #334155;padding-left:8px}
+.sorpop .note{display:block;color:#5d6672;font-size:12px}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -122,6 +126,19 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <button type="submit">Save</button>
       </form>
       <p class="note">Flight-data services block web pages from reading them directly, so aircraft need your own free relay. <a href="https://github.com/dkoski274/valley-watch-map/blob/main/RELAY.md" target="_blank" rel="noopener">5-minute setup</a> · <a id="airLink" href="https://globe.adsb.lol/" target="_blank" rel="noopener">Open live flight map here</a></p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#334155"></span>
+      <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · Idaho only, live from the state</span></span>
+      <label class="sw"><input type="checkbox" id="t-sor"><span></span></label>
+    </div>
+    <div class="sub" id="sub-sor" hidden>
+      <div class="row">
+        <select id="sorRad" aria-label="Search radius"><option value="1">Within 1 mile</option><option value="3" selected>Within 3 miles</option><option value="5">Within 5 miles</option></select>
+        <button type="button" id="sorHere">Search here</button>
+      </div>
+      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Washington: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">statewide search</a>.</p>
     </div>
 
     <div class="layer">
@@ -465,6 +482,61 @@ async function loadAir(){
   for (const [k,m] of planes) if (!seen.has(k)) { airLayer.removeLayer(m); planes.delete(k); }
   $('st-air').textContent = `${seen.size} in view · updated ${hhmm(new Date())}`;
 }
+
+/* ---------- registered sex offenders (Idaho State Police, live, nothing stored) ---------- */
+const sorLayer = L.layerGroup();
+const IDAHO = L.latLngBounds([41.99, -117.25], [49.0, -111.04]);
+let sorLast = null, sorBusy = false;
+const sorIcon = n => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
+  html:`<div class="sorpin">${n > 1 ? n : 'R'}</div>`});
+const titleOff = s => String(s || '').toLowerCase().replace(/\b(u)\/(\d+)/g, 'under $2').replace(/(^|\s)\S/g, c => c.toUpperCase());
+function sorPopup(l, when){
+  const items = l.people.map(p => `<li>${p.offenses.map(o => esc(titleOff(o))).join('<br>') || 'Offense not listed'}<br><a href="https://apps.isp.idaho.gov/sor_id/SOR?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Official registry record</a></li>`).join('');
+  return `<div class="pp sorpop"><b>${l.people.length} registered offender${l.people.length > 1 ? 's' : ''} at this location</b><ul>${items}</ul><span class="note">Live from Idaho State Police · ${esc(when)}. Position may not be exact.</span></div>`;
+}
+async function loadSor(force){
+  if (!$('t-sor').checked) return;
+  const c = map.getCenter();
+  if (!IDAHO.contains(c)) { sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Idaho only. For Washington use the statewide search below.'; return; }
+  if (map.getZoom() < 10) { $('st-sor').textContent = 'Zoom in to a town to search'; return; }
+  const rad = +$('sorRad').value;
+  if (!force && sorLast && sorLast.rad === rad && c.distanceTo(sorLast.c) < rad * 1609 * 0.5) return;
+  const relay = store.get('relay', '');
+  if (!relay) { $('st-sor').textContent = 'Needs your relay (set it under Aircraft)'; return; }
+  if (sorBusy) return; sorBusy = true;
+  $('st-sor').textContent = 'Searching the state registry…';
+  try {
+    const g = await (await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${c.lng.toFixed(5)},${c.lat.toFixed(5)}&featureTypes=PointAddress,StreetAddress&f=json`)).json();
+    const a = g.address || {};
+    const adr = a.Address || a.ShortLabel, cty = a.City;
+    if (!adr || !cty) throw new Error('no street address here, move the map a little');
+    const r = await fetch(`${relay}/sor?adr=${encodeURIComponent(adr)}&cty=${encodeURIComponent(cty)}&rad=${rad}`);
+    if (r.status === 404) throw new Error('update your Cloudflare relay code (see RELAY.md)');
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'registry lookup failed');
+    if (!j.searched || !j.searched.center) throw new Error(`the registry didn't recognize ${adr}, ${cty}; move the map a little`);
+    sorLayer.clearLayers();
+    const when = hhmm(new Date());
+    let n = 0;
+    for (const l of j.locations || []) {
+      n += l.people.length;
+      L.marker([l.lat, l.lng], {icon:sorIcon(l.people.length)}).bindPopup(() => sorPopup(l, when), {maxWidth:300}).addTo(sorLayer);
+    }
+    sorLast = {c, rad};
+    $('st-sor').textContent = `${n} within ${rad} mi of ${titleOff(adr)}, ${titleOff(cty)} · live ${when}`;
+  } catch(e) { $('st-sor').textContent = 'Registry search failed: ' + e.message; }
+  finally { sorBusy = false; }
+}
+$('t-sor').addEventListener('change', () => {
+  const on = $('t-sor').checked;
+  $('sub-sor').hidden = !on;
+  if (on) { sorLayer.addTo(map); loadSor(true); }
+  else { map.removeLayer(sorLayer); sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Off · Idaho only, live from the state'; }
+});
+$('sorRad').onchange = () => loadSor(true);
+$('sorHere').onclick = () => loadSor(true);
+let sorMoveT;
+map.on('moveend', () => { clearTimeout(sorMoveT); sorMoveT = setTimeout(() => loadSor(false), 700); });
 
 /* ---------- weather ---------- */
 const radarUrl = () => `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?t=${Math.floor(Date.now()/3e5)}`;
