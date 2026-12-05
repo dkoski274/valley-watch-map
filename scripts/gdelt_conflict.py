@@ -9,6 +9,7 @@ UA = "valley-watch-map/1.0 (github.com/dkoski274/valley-watch-map)"
 STATE_URL = "https://raw.githubusercontent.com/dkoski274/valley-watch-map/gdelt-data/gdelt.json"
 BASE = "http://data.gdeltproject.org/gdeltv2/"
 KEEP_HOURS = 48
+FILTER_VERSION = 2
 LABELS = {
     "180": "Unconventional violence", "181": "Abduction, hijacking or hostage taking",
     "183": "Bombing", "1831": "Suicide bombing", "1832": "Vehicle bombing", "1833": "Roadside bombing",
@@ -19,6 +20,11 @@ LABELS = {
     "200": "Mass violence", "201": "Mass expulsion", "202": "Mass killing", "203": "Ethnic cleansing",
     "204": "Weapons of mass destruction", "2041": "Chemical, biological or radiological attack", "2042": "Nuclear detonation",
 }
+
+
+# Codes that news coders also use loosely (police shootings, political rhetoric): only kept with an armed actor
+GENERIC = {"180", "190", "191", "192", "193"}
+ARMED = {"MIL", "REB", "INS", "SEP", "UAF"}
 
 
 def get(url):
@@ -47,6 +53,8 @@ def parse(raw):
         if len(row) < 61: continue
         code, root = row[26], row[28]
         if row[25] != "1" or not wanted(code): continue
+        types = {t for t in (row[12], row[13], row[14], row[22], row[23], row[24]) if t}
+        if code[:3] in GENERIC and not (types & ARMED): continue   # vague fighting codes need an armed group involved
         if row[51] not in ("3", "4"): continue            # city-level locations only (skip country/state centroids)
         try:
             lat, lng = float(row[56]), float(row[57])
@@ -75,6 +83,7 @@ def main():
     now = dt.datetime.utcnow()
     try:
         state = json.loads(get(STATE_URL + "?t=%d" % time.time()))
+        if state.get("filter") != FILTER_VERSION: raise ValueError("filter changed, rebuild")
     except Exception:
         state = {"last": None, "events": []}
     last = dt.datetime.strptime(state["last"], "%Y%m%d%H%M%S") if state.get("last") else now - dt.timedelta(hours=24)
@@ -97,7 +106,7 @@ def main():
         if k not in by_url or e["sources"] > by_url[k]["sources"]: by_url[k] = e
     kept = sorted(by_url.values(), key=lambda e: e["added"])
     import os; os.makedirs("out", exist_ok=True)
-    json.dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "last": latest, "source": "The GDELT Project (gdeltproject.org)",
+    json.dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "last": latest, "filter": FILTER_VERSION, "source": "The GDELT Project (gdeltproject.org)",
                "events": kept}, open("out/gdelt.json", "w"), separators=(",", ":"))
     print(f"{got} new 15-minute files, {len(kept)} events in the last {KEEP_HOURS} h")
 
