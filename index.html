@@ -1451,9 +1451,16 @@ const legendRows = (el, rows, round) => { el.textContent = ''; for (const [c, la
 const agoText = ms => { const m = Math.round((Date.now() - ms) / 6e4); return m < 60 ? `${Math.max(1, m)} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`; };
 const viewBox = (pad = 0.1) => { const b = map.getBounds().pad(pad); return [Math.max(-180, b.getWest()), Math.max(-85, b.getSouth()), Math.min(180, b.getEast()), Math.min(85, b.getNorth())]; };
 const envParams = box => ({geometry: box.map(v => v.toFixed(4)).join(','), geometryType:'esriGeometryEnvelope', inSR:'4326', spatialRel:'esriSpatialRelIntersects'});
+async function fetchT(url, ms = 20000, tries = 2){
+  for (let i = 0; ; i++) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    try { const r = await fetch(url, {signal:c.signal}); clearTimeout(t); return r; }
+    catch(e) { clearTimeout(t); if (i + 1 >= tries) throw new Error(e.name === 'AbortError' ? 'timed out' : e.message); }
+  }
+}
 async function agol(url, params){
   const q = new URLSearchParams({where:'1=1', outSR:'4326', f:'geojson', ...params});
-  const j = await (await fetch(url + '/query?' + q)).json();
+  const j = await (await fetchT(url + '/query?' + q)).json();
   if (j.error) throw new Error(j.error.message || 'query failed');
   return j.features || [];
 }
@@ -1519,7 +1526,7 @@ async function loadEq(){
   if (!$('t-eq').checked) return;
   const my = ++eqSeq, feed = $('eqFeed').value;
   try {
-    const j = await (await fetch(`https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feed}.geojson`)).json();
+    const j = await (await fetchT(`https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feed}.geojson`)).json();
     if (my !== eqSeq) return;
     eqLayer.clearLayers();
     const feats = (j.features || []).slice().sort((a, b) => (b.properties.mag || 0) - (a.properties.mag || 0));
@@ -1644,7 +1651,8 @@ async function loadRiv(){
   if (map.getZoom() < RIV_ZOOM) { rivLayer.clearLayers(); $('st-riv').textContent = 'Zoom in to see river gauges'; return; }
   const [w, s, e, n] = viewBox(0.15);
   try {
-    const j = await (await fetch(`${NWPS}?bbox.xmin=${w.toFixed(3)}&bbox.ymin=${s.toFixed(3)}&bbox.xmax=${e.toFixed(3)}&bbox.ymax=${n.toFixed(3)}&srid=EPSG_4326`)).json();
+    if (!rivLayer.getLayers().length) $('st-riv').textContent = 'Loading gauges…';
+    const j = await (await fetchT(`${NWPS}?bbox.xmin=${w.toFixed(3)}&bbox.ymin=${s.toFixed(3)}&bbox.xmax=${e.toFixed(3)}&bbox.ymax=${n.toFixed(3)}&srid=EPSG_4326`)).json();
     if (my !== rivSeq) return;
     rivLayer.clearLayers();
     const gauges = j.gauges || [];
@@ -1689,7 +1697,7 @@ async function loadTfr(){
   const my = ++tfrSeq;
   try {
     const [j, uas] = await Promise.all([
-      fetch(TFR_URL + '?t=' + Math.floor(Date.now() / 3e5)).then(r => r.json()),
+      fetchT(TFR_URL + '?t=' + Math.floor(Date.now() / 3e5)).then(r => r.json()),
       $('tfrUas').checked && map.getZoom() >= 8 ? agol(UAS_NSR, {...envParams(viewBox()), outFields:'Base,Facility,Branch,Proponent,Reason,Floor,Ceiling,POC,State'}) : Promise.resolve([]),
     ]);
     if (my !== tfrSeq) return;
