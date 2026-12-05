@@ -172,8 +172,8 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label class="sw"><input type="checkbox" id="t-par"><span></span></label>
     </div>
     <div class="sub" id="sub-par" hidden>
-      <label class="row"><input type="checkbox" id="parLabels" checked> Show owner names on the map</label>
-      <p class="note">From county assessor maps: Idaho statewide parcels (IDWR), Snohomish County and King County, loaded live for what's in view. Lines are approximate and not a survey. King County leaves owner names out of its map data, so tap a King County parcel for the assessor's record.</p>
+      <label class="row"><input type="checkbox" id="parLabels" checked> Show names or addresses on the map</label>
+      <p class="note">Loaded live from county assessor maps for what's in view: Ada, Canyon, Snohomish and King counties, plus Idaho statewide parcels elsewhere. Lines are approximate, not a survey. Snohomish County includes owner names. Ada, Canyon and King counties leave owner names out of their map data, so their parcels show the address and parcel number with a link to the county's owner lookup.</p>
     </div>
 
     <h2>My pins</h2>
@@ -703,7 +703,15 @@ const parLayer = L.layerGroup();
 const PAR_ZOOM = 16;
 const money = n => n ? '$' + Math.round(n).toLocaleString() : '';
 const PARCELS = [
-  { name:'Idaho', box:[[41.99,-117.25],[49.0,-111.04]],
+  { name:'Ada County', box:[[42.95,-116.52],[43.82,-115.96]],
+    url:'https://services1.arcgis.com/WHM6qC35aMtyAAlN/ArcGIS/rest/services/Ada_County_Parcels/FeatureServer/142/query', fields:'PARCEL,ADDRESS,CITY_STATE,TOTALVALUE,ACRES,SUBNM',
+    info: a => ({owner:'', label:titleOff(a.ADDRESS || ''), lines:[[a.ADDRESS, a.CITY_STATE].filter(Boolean).map(titleOff).join(', '), `Parcel ${a.PARCEL}`, a.ACRES ? `${(+a.ACRES).toFixed(2)} acres` : '', a.TOTALVALUE ? `Assessed ${money(a.TOTALVALUE)}` : '', a.SUBNM ? titleOff(a.SUBNM) : ''].filter(Boolean),
+      link:{href:'https://adacounty.id.gov/assessor/', text:`Owner: search parcel ${a.PARCEL} on the Ada County Assessor site`}}) },
+  { name:'Canyon County', box:[[43.28,-117.03],[43.82,-116.47]],
+    url:'https://maps.canyoncounty.id.gov/arcgisserver/rest/services/General/Canyon_County_Public_Tax_Parcels/FeatureServer/0/query', fields:'PIN,SiteAddress,SiteCity,ACRES,FCVTotal,SubName',
+    info: a => ({owner:'', label:titleOff(a.SiteAddress || ''), lines:[[a.SiteAddress, a.SiteCity].filter(Boolean).map(titleOff).join(', '), `Parcel ${a.PIN}`, a.ACRES ? `${(+a.ACRES).toFixed(2)} acres` : '', a.FCVTotal ? `Assessed ${money(a.FCVTotal)}` : '', a.SubName ? titleOff(a.SubName) : ''].filter(Boolean),
+      link:{href:'https://id-canyon.publicaccessnow.com/Treasurer/TaxSearch.aspx', text:`Owner: search parcel ${a.PIN} in Canyon County's tax roll`}}) },
+  { name:'Idaho', fallback:true, box:[[41.99,-117.25],[49.0,-111.04]],
     url:'https://gis.idwr.idaho.gov/hosting/rest/services/Reference/Parcels/FeatureServer/0/query', fields:'PIN,COUNTY,OWNER',
     info: a => ({owner:titleOff(a.OWNER), label:titleOff(a.OWNER), lines:[`Parcel ${a.PIN}`, `${a.COUNTY} County, Idaho`], link:null}) },
   { name:'Snohomish County', box:[[47.77,-122.45],[48.30,-120.9]],
@@ -726,8 +734,9 @@ async function loadParcels(){
   const seq = ++parSeq;
   if (map.getZoom() < PAR_ZOOM) { parLayer.clearLayers(); $('st-par').textContent = 'Zoom in closer to see property lines'; return; }
   const b = map.getBounds(), view = b.pad(0.15);
-  const srcs = PARCELS.filter(s => view.intersects(L.latLngBounds(s.box)));
-  if (!srcs.length) { parLayer.clearLayers(); $('st-par').textContent = 'No parcel data here (Idaho, King and Snohomish counties only)'; return; }
+  let srcs = PARCELS.filter(s => view.intersects(L.latLngBounds(s.box)));
+  if (srcs.some(s => !s.fallback && s.box[0][0] < 49.1 && s.box[1][1] > -117.3)) srcs = srcs.filter(s => !s.fallback);  // county data beats the statewide layer
+  if (!srcs.length) { parLayer.clearLayers(); $('st-par').textContent = 'No parcel data here (Idaho and King and Snohomish counties, WA only)'; return; }
   $('st-par').textContent = 'Loading property lines…';
   const env = [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()].map(v => v.toFixed(6)).join(',');
   let shapes = [], failed = [];
