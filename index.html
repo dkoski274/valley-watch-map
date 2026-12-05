@@ -154,6 +154,19 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     </div>
 
     <div class="layer">
+      <span class="dot" style="background:#e03131"></span>
+      <span class="lname">World conflict (news)<span class="status" id="st-gd">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-gd"><span></span></label>
+    </div>
+    <div class="sub" id="sub-gd" hidden>
+      <div class="row">
+        <select id="gdHours" aria-label="Time window"><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="48">Last 48 hours</option></select>
+      </div>
+      <div class="row boatkey"><span><i style="background:#e03131"></i>Bombing, assassination, hostage taking</span><span><i style="background:#f08c00"></i>Armed clashes and strikes</span><span><i style="background:#862e9c"></i>Mass violence</span></div>
+      <p class="note">From <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">The GDELT Project</a>, which reads world news and codes reported events automatically, updated every 30 minutes. Events are not verified: one incident can appear more than once, locations can be off, and stories can be misread. Check the source article.</p>
+    </div>
+
+    <div class="layer">
       <span class="dot" style="background:#334155"></span>
       <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · Idaho only, live from the state</span></span>
       <label class="sw"><input type="checkbox" id="t-sor"><span></span></label>
@@ -678,6 +691,49 @@ $('airMil').onchange = () => { airLayer.clearLayers(); planes.clear(); loadAir()
 let boatMoveT;
 map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBoats, 600); });
 
+/* ---------- world conflict (GDELT, refreshed by a GitHub job every 30 min) ---------- */
+const gdLayer = L.layerGroup();
+const gdCanvas = L.canvas({padding:0.3});
+const GD_COL = {terror:'#e03131', combat:'#f08c00', mass:'#862e9c'};
+let gdData = null, gdAt = 0;
+const gdTime = s => Date.UTC(+s.slice(0,4), +s.slice(4,6) - 1, +s.slice(6,8), +s.slice(8,10), +s.slice(10,12));
+function gdPopup(e){
+  const who = [e.a1, e.a2].filter(Boolean).map(titleOff);
+  const host = (() => { try { return new URL(e.url).hostname.replace(/^www\./, ''); } catch(x) { return ''; } })();
+  const when = new Date(gdTime(e.added));
+  return `<div class="pp"><b>${esc(e.label)}</b>${who.length ? esc(who.join(' · ')) + '<br>' : ''}${esc(e.place)}<br><span class="note">Reported ${esc(when.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}))} · ${e.sources} source${e.sources > 1 ? 's' : ''} · machine-coded, unverified</span>${/^https?:\/\//.test(e.url) ? `<br><a href="${esc(e.url)}" target="_blank" rel="noopener">Read the article${host ? ' (' + esc(host) + ')' : ''}</a>` : ''}</div>`;
+}
+function drawGd(){
+  gdLayer.clearLayers();
+  if (!gdData) return;
+  const since = Date.now() - +$('gdHours').value * 36e5;
+  const ev = gdData.events.filter(e => gdTime(e.added) >= since);
+  for (const e of ev) {
+    L.circleMarker([e.lat, e.lng], {renderer:gdCanvas, radius:4 + Math.min(6, e.sources), color:'#fff', weight:1, fillColor:GD_COL[e.cat] || '#e03131', fillOpacity:.85})
+      .bindPopup(() => gdPopup(e), {maxWidth:280}).addTo(gdLayer);
+  }
+  const counts = {terror:0, combat:0, mass:0}; for (const e of ev) counts[e.cat] = (counts[e.cat] || 0) + 1;
+  $('st-gd').textContent = `${ev.length} events worldwide · ${counts.terror} bombing/attack · ${counts.combat} clashes · data from ${hhmm(new Date(Date.parse(gdData.updated)))}`;
+}
+async function loadGd(force){
+  if (!$('t-gd').checked) return;
+  if (!force && gdData && Date.now() - gdAt < 10 * 6e4) return drawGd();
+  try {
+    const r = await fetch('https://raw.githubusercontent.com/dkoski274/valley-watch-map/gdelt-data/gdelt.json?t=' + Math.floor(Date.now() / 3e5));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    gdData = await r.json(); gdAt = Date.now();
+    drawGd();
+  } catch(e) { $('st-gd').textContent = 'Could not load conflict data · ' + e.message; }
+}
+$('t-gd').addEventListener('change', () => {
+  const on = $('t-gd').checked;
+  $('sub-gd').hidden = !on;
+  store.set('on-gd', on);
+  if (on) { gdLayer.addTo(map); every('gd', () => loadGd(true), 15 * 6e4); }
+  else { stop('gd'); map.removeLayer(gdLayer); $('st-gd').textContent = 'Off'; }
+});
+$('gdHours').onchange = drawGd;
+
 /* ---------- registered sex offenders (Idaho State Police, live, nothing stored) ---------- */
 const sorLayer = L.layerGroup();
 const IDAHO = L.latLngBounds([41.99, -117.25], [49.0, -111.04]);
@@ -874,6 +930,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
+if (store.get('on-gd', false)) { $('t-gd').checked = true; $('sub-gd').hidden = false; gdLayer.addTo(map); every('gd', () => loadGd(true), 15 * 6e4); }
 if (store.get('on-boat', true)) { $('t-boat').checked = true; $('sub-boat').hidden = false; boatLayer.addTo(map); every('boat', loadBoats, 30e3); }
 if (!$('t-wx').checked) loadWx();
 let moveT;
