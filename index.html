@@ -1371,7 +1371,9 @@ drawPins();
     else map.flyTo([lat, lng], Math.max(map.getZoom(), 16), {duration:1});
     hit = {lat, lng, label};
     const m = L.marker([lat, lng], {icon:L.divIcon({className:'', iconSize:[30,30], iconAnchor:[15,15], popupAnchor:[0,-14], html:'<div class="hitpin"></div>'}), zIndexOffset:1000}).addTo(hitLayer);
-    m.bindPopup(`<div class="pp"><b>${esc(label)}</b><span class="note">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="row" style="margin-top:8px"><button type="button" class="primary" id="hitSave">Save as pin</button><button type="button" id="hitClose">Clear</button></div></div>`).openPopup();
+    m.bindPopup(`<div class="pp"><b>${esc(label)}</b><span class="note">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="row" style="margin-top:8px"><button type="button" class="primary" id="hitSave">Save as pin</button><button type="button" id="hitClose">Clear</button></div></div>`);
+    // open the popup once the fly-to finishes; opening it mid-flight pans the map and cancels the zoom
+    map.once('moveend', () => { if (hitLayer.hasLayer(m)) m.openPopup(); });
   }
   async function choose(i){
     const it = items[i]; if (!it) return;
