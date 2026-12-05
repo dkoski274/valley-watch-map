@@ -62,12 +62,14 @@ def main():
         lm = re.search(r"destination\.([a-z]{3})\.html", a.get("Link", ""))
         if lm and lm.group(1).upper() in by3: iso3 = lm.group(1).upper()
         if not iso3: iso3 = by_name.get(place.lower()) or by_name.get(re.sub(r"\s*\(.*\)", "", place).lower())
+        if not iso3: iso3 = {"gaza": "PSE", "the west bank": "PSE"}.get(place.lower())
         if not iso3:
             unmatched.append(place); continue
         rec = {"level": int(m.group(1)), "title": title, "place": place, "link": a.get("Link"),
                "updated": (a.get("Updated") or a.get("Published") or "")[:10], "summary": plain(a.get("Summary"))}
         old = advisories.get(iso3)
-        if not old or rec["updated"] > old["updated"]: advisories[iso3] = rec
+        # one country can have several advisories (e.g. Gaza and the West Bank): keep the most serious
+        if not old or rec["level"] > old["level"] or (rec["level"] == old["level"] and rec["updated"] > old["updated"]): advisories[iso3] = rec
     print(f"{len(advisories)} advisories matched; unmatched: {unmatched}")
 
     pop, gdp, life = world_bank("SP.POP.TOTL"), world_bank("NY.GDP.PCAP.CD"), world_bank("SP.DYN.LE00.IN")

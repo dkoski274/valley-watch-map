@@ -95,6 +95,11 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .sheetpin{width:16px;height:16px;margin:3px;background:#f76707;border:2px solid #fff;border-radius:3px;transform:rotate(45deg);box-shadow:0 1px 4px rgba(0,0,0,.5);display:grid;place-items:center;cursor:pointer}
 .sheetpin.rough{opacity:.6;outline:2px dashed rgba(255,255,255,.9);outline-offset:1px}
 .sheetpin span{transform:rotate(-45deg);color:#fff;font:800 11px/1 "Hanken Grotesk",sans-serif}
+.advbadge{display:inline-block;color:#fff;font-weight:700;font-size:13px;padding:2px 8px;border-radius:4px;margin:4px 0 2px}
+.advsum{margin:6px 0;font-size:13px}
+.ctrypop table{border-collapse:collapse;margin-top:8px;font-size:13px;width:100%}
+.ctrypop th{text-align:left;font-weight:600;color:#5d6672;padding:2px 8px 2px 0;vertical-align:top;white-space:nowrap}
+.ctrypop td{padding:2px 0}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -154,6 +159,16 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label class="row"><input type="checkbox" id="boatMoving"> Only boats under way</label>
       <label class="row"><input type="checkbox" id="boatMil"> Only military and law enforcement vessels</label>
       <p class="note">Live AIS positions from <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a> (AISHub, aisstream.io and volunteer receivers; volunteer data © Open Waters AIS volunteer database, ODbL). Coverage is near shore, within radio range of receivers; boats far offshore may not appear.</p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#f76707"></span>
+      <span class="lname">Countries &amp; travel advisories<span class="status" id="st-ctry">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-ctry"><span></span></label>
+    </div>
+    <div class="sub" id="sub-ctry" hidden>
+      <div class="row boatkey"><span><i style="background:#2f9e44"></i>1 Normal precautions</span><span><i style="background:#fab005"></i>2 Increased caution</span><span><i style="background:#f76707"></i>3 Reconsider travel</span><span><i style="background:#e03131"></i>4 Do not travel</span><span><i style="background:#adb5bd"></i>None listed</span></div>
+      <p class="note">Tap a country for its U.S. State Department travel advisory and basic facts. Advisories from <a href="https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html" target="_blank" rel="noopener">travel.state.gov</a>; population, GDP and life expectancy from the World Bank; other facts from the open world-countries dataset. Updated daily.</p>
     </div>
 
     <div class="layer">
@@ -237,6 +252,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -707,6 +723,69 @@ $('airMil').onchange = () => { airLayer.clearLayers(); planes.clear(); loadAir()
 let boatMoveT;
 map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBoats, 600); });
 
+/* ---------- countries & State Department travel advisories (data/countries.json, daily) ---------- */
+map.createPane('countries'); map.getPane('countries').style.zIndex = 300;
+const ctryLayer = L.layerGroup();
+const LEVEL = {1:['Exercise normal precautions', '#2f9e44'], 2:['Exercise increased caution', '#fab005'], 3:['Reconsider travel', '#f76707'], 4:['Do not travel', '#e03131']};
+let ctryData = null, ctryShapes = null, ctryDrawn = false;
+const big = n => n == null ? '' : n >= 1e9 ? (n / 1e9).toFixed(2) + ' billion' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' million' : Math.round(n).toLocaleString();
+function ctryPopup(c){
+  const a = c.advisory;
+  const adv = a
+    ? `<div class="advbadge" style="background:${LEVEL[a.level][1]}">Level ${a.level}: ${esc(LEVEL[a.level][0])}</div><span class="note">Updated ${esc(a.updated)}${a.place && a.place !== c.name ? ' · advisory for ' + esc(a.place) : ''}</span>${a.summary ? `<p class="advsum">${esc(a.summary.slice(0, 320))}${a.summary.length > 320 ? '…' : ''}</p>` : ''}<a href="${esc(a.link)}" target="_blank" rel="noopener">Read the full State Department advisory</a>`
+    : `<div class="advbadge" style="background:#adb5bd">No advisory listed</div><a href="https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html" target="_blank" rel="noopener">State Department travel advisories</a>`;
+  const facts = [
+    c.official && c.official !== c.name ? ['Official name', c.official] : null,
+    c.capital && c.capital.length ? ['Capital', c.capital.join(', ')] : null,
+    c.population ? ['Population', `${big(c.population.value)} (${c.population.year})`] : null,
+    c.area ? ['Area', `${Math.round(c.area).toLocaleString()} km² (${Math.round(c.area * 0.3861).toLocaleString()} sq mi)`] : null,
+    c.gdp_per_capita ? ['GDP per person', `$${Math.round(c.gdp_per_capita.value).toLocaleString()} (${c.gdp_per_capita.year})`] : null,
+    c.life_expectancy ? ['Life expectancy', `${(+c.life_expectancy.value).toFixed(1)} years (${c.life_expectancy.year})`] : null,
+    c.region ? ['Region', [c.subregion, c.region].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(', ')] : null,
+    c.languages && c.languages.length ? ['Languages', c.languages.join(', ')] : null,
+    c.currencies && c.currencies.length ? ['Currency', c.currencies.join(', ')] : null,
+  ].filter(Boolean).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  return `<div class="pp ctrypop"><b>${esc(c.flag || '')} ${esc(c.name)}</b>${adv}<table>${facts}</table></div>`;
+}
+async function drawCountries(){
+  try {
+    $('st-ctry').textContent = 'Loading countries…';
+    const [data, topo] = await Promise.all([
+      ctryData || fetch('data/countries.json?' + Math.floor(Date.now() / 36e5)).then(r => r.json()),
+      ctryShapes || fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => r.json()),
+    ]);
+    ctryData = data; ctryShapes = topo;
+    const byNum = {};
+    for (const c of Object.values(data.countries)) if (c.ccn3) byNum[String(c.ccn3).padStart(3, '0')] = c;
+    const geo = topojson.feature(topo, topo.objects.countries);
+    ctryLayer.clearLayers();
+    let counts = {1:0, 2:0, 3:0, 4:0};
+    L.geoJSON(geo, {
+      pane:'countries',
+      style: f => { const c = byNum[f.id]; const lv = c && c.advisory && c.advisory.level; return {color:'#fff', weight:0.7, fillColor: lv ? LEVEL[lv][1] : '#adb5bd', fillOpacity: lv ? 0.38 : 0.18}; },
+      onEachFeature: (f, layer) => {
+        const c = byNum[f.id];
+        if (c && c.advisory) counts[c.advisory.level]++;
+        layer.bindTooltip(c ? `${c.name}${c.advisory ? ' · Level ' + c.advisory.level : ''}` : (f.properties.name || ''), {sticky:true, direction:'top', opacity:.9});
+        layer.on('click', e => {
+          if (typeof adding !== 'undefined' && adding) return;   // dropping a pin, not looking at the country
+          L.popup({maxWidth:320}).setLatLng(e.latlng).setContent(c ? ctryPopup(c) : `<div class="pp"><b>${esc(f.properties.name || 'Unknown')}</b>No data for this area.</div>`).openOn(map);
+        });
+        layer.on('mouseover', () => layer.setStyle({fillOpacity:0.6})).on('mouseout', () => layer.setStyle({fillOpacity: c && c.advisory ? 0.38 : 0.18}));
+      }
+    }).addTo(ctryLayer);
+    ctryDrawn = true;
+    $('st-ctry').textContent = `Level 4: ${counts[4]} · Level 3: ${counts[3]} · Level 2: ${counts[2]} · Level 1: ${counts[1]}`;
+  } catch(e) { $('st-ctry').textContent = 'Could not load country data · ' + e.message; }
+}
+$('t-ctry').addEventListener('change', () => {
+  const on = $('t-ctry').checked;
+  $('sub-ctry').hidden = !on;
+  store.set('on-ctry', on);
+  if (on) { ctryLayer.addTo(map); if (!ctryDrawn) drawCountries(); else $('st-ctry').textContent = $('st-ctry').dataset.last || ''; }
+  else { $('st-ctry').dataset.last = $('st-ctry').textContent; map.removeLayer(ctryLayer); $('st-ctry').textContent = 'Off'; }
+});
+
 /* ---------- world conflict (GDELT, refreshed by a GitHub job every 30 min) ---------- */
 const gdLayer = L.layerGroup();
 const gdCanvas = L.canvas({padding:0.3, pane:'dots'});
@@ -946,6 +1025,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
+if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }
 if (store.get('on-gd', false)) { $('t-gd').checked = true; $('sub-gd').hidden = false; gdLayer.addTo(map); every('gd', () => loadGd(true), 15 * 6e4); }
 if (store.get('sheetUrl', '')) every('sheet', loadSheetUrl, 15 * 6e4);
 if (store.get('on-boat', true)) { $('t-boat').checked = true; $('sub-boat').hidden = false; boatLayer.addTo(map); every('boat', loadBoats, 30e3); }
