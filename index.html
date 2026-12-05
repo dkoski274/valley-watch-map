@@ -884,7 +884,7 @@ async function loadFbi(){
   if (!fbiData) {
     $('st-fbi').textContent = 'Loading…';
     try {
-      const r = await fetch('data/fbi.json?' + Math.floor(Date.now() / 36e5));
+      const r = await fetch('data/fbi.json', {cache:'no-cache'});
       if (!r.ok) throw new Error(r.status === 404 ? 'waiting for the first daily data run' : 'HTTP ' + r.status);
       fbiData = await r.json();
     } catch(e) { $('st-fbi').textContent = 'Not available yet · ' + e.message; return; }
