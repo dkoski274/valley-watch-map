@@ -1051,7 +1051,7 @@ async function plotSheet(text, label){
   const parsed = Papa.parse(text.trim(), {header:true, skipEmptyLines:true});
   const rows = parsed.data, cols = (parsed.meta.fields || []).filter(Boolean);
   if (!rows.length) { $('st-sheet').textContent = 'That file has no rows'; return; }
-  const latC = pick(cols, ['lat', 'latitude', 'y']), lngC = pick(cols, ['lng', 'lon', 'long', 'longitude', 'x']);
+  const latC = pick(cols, ['lat', 'latitude', 'y']) || cols.find(c => /latitude|(^|[^a-z])lat([^a-z]|$)/i.test(c)), lngC = pick(cols, ['lng', 'lon', 'long', 'longitude', 'x']) || cols.find(c => /longitude|(^|[^a-z])(lng|lon)([^a-z]|$)/i.test(c));
   const placeC = pick(cols, ['location', 'place', 'city', 'address', 'geo', 'area', 'region', 'userlocation', 'country']);
   if (!(latC && lngC) && !placeC) { $('st-sheet').textContent = `No location column found. Columns: ${cols.join(', ')}`; return; }
   sheetLayer.clearLayers();
