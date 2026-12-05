@@ -839,7 +839,8 @@ function cenDraw(){
   }
 }
 function cenName(a, short){
-  if (cenLevel === 0 || !a.County) return a.NAME || a.State;
+  if (cenLevel === 0) return a.NAME || a.State;
+  if (!a.County) return short || !a.State ? a.NAME : `${a.NAME}, ${a.State}`;
   if (/tract/i.test(a.NAME || '')) return short ? `${a.NAME}, ${a.County}` : `${a.NAME}, ${a.County}, ${a.State}`;
   return short ? `${a.NAME || a.County}` : `${a.NAME || a.County}, ${a.State}`;
 }
