@@ -266,6 +266,7 @@ const toast = (msg, ms=2500) => { const t=$('toast'); t.textContent=msg; t.hidde
 
 /* ---------- map ---------- */
 const view = store.get('view', {c:[43.62,-116.40], z:11});
+view.c[1] = ((view.c[1] + 180) % 360 + 360) % 360 - 180;   // keep the saved view on the main world copy
 const map = L.map('map', {zoomControl:false, attributionControl:true, worldCopyJump:true}).setView(view.c, view.z);
 L.control.zoom({position:'bottomright'}).addTo(map);
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -297,7 +298,7 @@ $('baseMap').value = store.get('base', dark ? 'dark' : 'streets');
 $('baseMap').onchange = () => setBase($('baseMap').value);
 setBase($('baseMap').value);
 window.vwMap = map;
-map.on('moveend', () => { const c = map.getCenter(); store.set('view', {c:[c.lat, c.lng], z:map.getZoom()}); });
+map.on('moveend', () => { const c = map.wrapLatLng(map.getCenter()); store.set('view', {c:[c.lat, c.lng], z:map.getZoom()}); });
 
 /* ---------- crime (multi-city) ---------- */
 const crimeHeat = L.heatLayer([], {radius:18, blur:20, maxZoom:15, minOpacity:.35, gradient:{.2:'#ffd1dc',.45:'#ff8fab',.7:'#ff3d71',1:'#a3002e'}});
