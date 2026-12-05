@@ -122,7 +122,8 @@ def main():
         health = mean([ten("HA.NAT.EPI"), ten("CC.INF.AHC"), ten("CC.INS.GOV")])
         out[iso3] = {"ccn3": c.get("ccn3"), "name": c.get("name"), "advisory": adv,
                      "scores": {"conflict": conflict, "crime": crime, "natural": natural, "health": health,
-                                "overall": mean([conflict, crime, natural, health])},
+                                # overall only when at least three of the four are known, so one figure can't stand in for all
+                                "overall": mean([conflict, crime, natural, health]) if sum(x is not None for x in [conflict, crime, natural, health]) >= 3 else None},
                      "inform": s, "homicide": h, "outbreaks": who.get(iso3, [])}
     data = {"sources": [f"INFORM Risk Index, European Commission JRC ({edition})", "U.S. Department of State travel advisories",
                         "World Bank / UNODC intentional homicides", "WHO Disease Outbreak News (last 120 days)"],
