@@ -831,14 +831,17 @@ async function cenQuery(level, bounds, z){
 }
 function cenBreaks(vals){
   const v = vals.filter(x => x != null && isFinite(x)).sort((a, b) => a - b);
-  if (!v.length) return [];
-  return [0.2, 0.4, 0.6, 0.8].map(q => v[Math.min(v.length - 1, Math.floor(q * v.length))]);
+  if (!v.length) return {breaks:[], min:null, max:null};
+  const breaks = [...new Set([0.2, 0.4, 0.6, 0.8].map(q => v[Math.min(v.length - 1, Math.floor(q * v.length))]))].filter(b => b < v[v.length - 1]);
+  return {breaks, min:v[0], max:v[v.length - 1]};
 }
 function cenDraw(){
   cenLayer.clearLayers();
   const m = CEN_METRICS[$('cenMetric').value];
-  const breaks = cenBreaks(cenFeatures.map(f => m.get(f.properties)));
-  const colorOf = v => v == null || !isFinite(v) ? null : CEN_COLORS[breaks.filter(b => v > b).length];
+  const {breaks, min, max} = cenBreaks(cenFeatures.map(f => m.get(f.properties)));
+  const n = breaks.length + 1;
+  const pal = n === 1 ? [CEN_COLORS[2]] : Array.from({length:n}, (_, i) => CEN_COLORS[Math.round(i * (CEN_COLORS.length - 1) / (n - 1))]);
+  const colorOf = v => v == null || !isFinite(v) ? null : pal[breaks.filter(b => v > b).length];
   L.geoJSON({type:'FeatureCollection', features:cenFeatures}, {
     pane:'census',
     style: f => { const c = colorOf(m.get(f.properties)); return {color:'#ffffff', weight: cenLevel === 2 ? 0.5 : 0.8, opacity:.8, fillColor: c || '#adb5bd', fillOpacity: c ? 0.55 : 0.15}; },
@@ -851,11 +854,12 @@ function cenDraw(){
   }).addTo(cenLayer);
   // legend
   const key = $('cenKey'); key.textContent = '';
-  if (breaks.length) {
-    const lo = [null, ...breaks], hi = [...breaks, null];
-    CEN_COLORS.forEach((c, i) => {
+  if (min != null) {
+    const lo = [min, ...breaks], hi = [...breaks, max];
+    pal.forEach((c, i) => {
       const row = document.createElement('span'); const sw = document.createElement('i'); sw.style.background = c;
-      row.append(sw, lo[i] == null ? `under ${m.fmt(hi[i])}` : hi[i] == null ? `${m.fmt(lo[i])} and up` : `${m.fmt(lo[i])} to ${m.fmt(hi[i])}`);
+      const a = m.fmt(lo[i]), b = m.fmt(hi[i]);
+      row.append(sw, i === 0 ? (a === b ? a : `${a} to ${b}`) : `over ${a} to ${b}`);
       key.append(row);
     });
   }
