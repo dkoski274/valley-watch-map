@@ -498,11 +498,28 @@ function makeTraffic(){
   if (!key) return null;
   const k = encodeURIComponent(key);
   return L.layerGroup([
-    L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${k}&t={t}`, {t:()=>Math.floor(Date.now()/12e4), maxZoom:19, opacity:.85, attribution:'Traffic &copy; TomTom'}),
-    L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/incidents/s3/{z}/{x}/{y}.png?key=${k}&t={t}`, {t:()=>Math.floor(Date.now()/12e4), maxZoom:19})
+    L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${k}`, {maxZoom:20, maxNativeZoom:18, opacity:.9, zIndex:5, attribution:'Traffic &copy; TomTom'}),
+    L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/incidents/s3/{z}/{x}/{y}.png?key=${k}`, {maxZoom:20, maxNativeZoom:18, zIndex:6})
   ]);
 }
 $('ttKey').value = store.get('ttkey', '') ? '••••••••' : '';
+async function testTraffic(){
+  const key = store.get('ttkey', '');
+  if (!key) return;
+  const z = Math.max(8, Math.min(16, map.getZoom())), c = map.getCenter();
+  const x = Math.floor((c.lng + 180) / 360 * 2**z);
+  const y = Math.floor((1 - Math.log(Math.tan(c.lat*Math.PI/180) + 1/Math.cos(c.lat*Math.PI/180)) / Math.PI) / 2 * 2**z);
+  $('st-traf').textContent = 'Checking your TomTom key…';
+  try {
+    const r = await fetch(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/${z}/${x}/${y}.png?key=${encodeURIComponent(key)}`);
+    const ct = r.headers.get('content-type') || '';
+    if (r.ok && ct.includes('image')) { $('st-traf').textContent = 'Live flow and incidents · refreshes every 2 min'; return true; }
+    let msg = '';
+    try { const j = await r.json(); msg = j.detailedError?.message || j.errorText || j.error || j.message || ''; } catch(e){}
+    $('st-traf').textContent = `TomTom refused the key (${r.status}${msg ? ': ' + msg : ''})`;
+  } catch(e) { $('st-traf').textContent = 'Could not reach TomTom · ' + e.message; }
+  return false;
+}
 $('keyForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('ttKey').value.trim();
@@ -545,7 +562,7 @@ function toggle(name){
   if (name === 'traf') {
     traffic ||= makeTraffic();
     if (on && !traffic) { $('t-traf').checked = false; $('sub-traf').hidden = false; $('ttKey').focus(); toast('Add a TomTom key first'); return; }
-    if (on) { traffic.addTo(map); every('traf', () => traffic.eachLayer(l => l.redraw()), 2*6e4); $('st-traf').textContent = 'Live flow and incidents · refreshes every 2 min'; }
+    if (on) { traffic.addTo(map); every('traf', () => traffic.eachLayer(l => l.redraw()), 2*6e4); testTraffic(); }
     else if (traffic) { map.removeLayer(traffic); stop('traf'); $('st-traf').textContent = 'Off'; }
   }
 }
