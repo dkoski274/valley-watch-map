@@ -266,7 +266,7 @@ const toast = (msg, ms=2500) => { const t=$('toast'); t.textContent=msg; t.hidde
 
 /* ---------- map ---------- */
 const view = store.get('view', {c:[43.62,-116.40], z:11});
-const map = L.map('map', {zoomControl:false, attributionControl:true}).setView(view.c, view.z);
+const map = L.map('map', {zoomControl:false, attributionControl:true, worldCopyJump:true}).setView(view.c, view.z);
 L.control.zoom({position:'bottomright'}).addTo(map);
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
 map.createPane('base'); map.getPane('base').style.zIndex = 150;
@@ -784,6 +784,20 @@ async function drawCountries(){
         layer.on('mouseover', () => layer.setStyle({fillOpacity:0.6})).on('mouseout', () => layer.setStyle({fillOpacity: c && c.advisory ? 0.38 : 0.18}));
       }
     }).addTo(ctryLayer);
+    // also draw copies one world to the west and east, so countries near 180° stay colored on both sides
+    for (const shift of [-360, 360]) {
+      const copy = JSON.parse(JSON.stringify(geo));
+      for (const f of copy.features) {
+        const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+        for (const poly of polys) for (const ring of poly) for (const pt of ring) pt[0] += shift;
+      }
+      L.geoJSON(copy, {pane:'countries', style: f => { const c = byNum[f.id]; const lv = c && c.advisory && c.advisory.level; return {color:'#fff', weight:0.7, fillColor: lv ? LEVEL[lv][1] : '#adb5bd', fillOpacity: lv ? 0.38 : 0.18}; },
+        onEachFeature: (f, layer) => {
+          const c = byNum[f.id];
+          layer.bindTooltip(c ? `${c.name}${c.advisory ? ' · Level ' + c.advisory.level : ''}` : (f.properties.name || ''), {sticky:true, direction:'top', opacity:.9});
+          layer.on('click', e => { if (typeof adding !== 'undefined' && adding) return; L.popup({maxWidth:320}).setLatLng(e.latlng).setContent(c ? ctryPopup(c) : `<div class="pp"><b>${esc(f.properties.name || 'Unknown')}</b>No data for this area.</div>`).openOn(map); });
+        }}).addTo(ctryLayer);
+    }
     ctryDrawn = true;
     $('st-ctry').textContent = `Level 4: ${counts[4]} · Level 3: ${counts[3]} · Level 2: ${counts[2]} · Level 1: ${counts[1]}`;
   } catch(e) { $('st-ctry').textContent = 'Could not load country data · ' + e.message; }
