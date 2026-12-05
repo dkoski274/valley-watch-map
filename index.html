@@ -224,7 +224,7 @@ async function arcgisPages(url, where, fields, onRow, label){
   }
 }
 const titleCase = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-const streetOf = a => String(a || '').replace(/^\d+\s*(xx\s*)?block (of )?/i, '').trim();
+const streetOf = a => String(a || '').replace(/^\d+\s*(xx\s*)?(block|blk)\.?\s+(of\s+)?/i, '').trim();
 
 const CRIME_SOURCES = [
   { id:'boise', name:'Boise', box:[[43.45,-116.45],[43.75,-116.05]],
@@ -404,7 +404,7 @@ const crimeIcon = (col, n) => L.divIcon({className:'', iconSize:[26,26], iconAnc
   html:`<div class="cpin" style="background:${col}">${n > 1 ? (n > 99 ? '99+' : n) : ''}</div>`});
 function crimePopup(s){
   const a0 = s.list[0];
-  const head = a0.addr ? esc(String(a0.addr).replace(/ BLOCK (OF )?/i, ' block of ').toLowerCase()) + ', ' + esc(a0.city) : 'This location';
+  const head = a0.addr ? esc(String(a0.addr).replace(/ (BLOCK|BLK)\.? (OF )?/i, ' block of ').toLowerCase()) + ', ' + esc(a0.city) : 'This location';
   const items = s.list.slice(0, 30).map(r => {
     const d = r.when ? new Date(r.when) : null;
     const when = d ? d.toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'}) + ', ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : 'Date not listed';
