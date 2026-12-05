@@ -668,8 +668,8 @@ $('goto').addEventListener('click', e => { const b = e.target.closest('[data-jum
     active = false; panel.classList.remove('dragging');
     const sn = snaps();
     if (!moved) { snapTo(state === 'min' ? 'mid' : 'min'); return; }
-    if (vel > 0.5) return snapTo(cur > sn.mid ? 'mid' : 'min');      // flicked down
-    if (vel < -0.5) return snapTo(cur < sn.mid ? 'mid' : 'max');     // flicked up
+    if (vel > 0.8) return snapTo(cur > sn.mid ? 'mid' : 'min');      // flicked down
+    if (vel < -0.8) return snapTo(cur < sn.mid ? 'mid' : 'max');     // flicked up
     const near = Object.entries(sn).sort((a, b) => Math.abs(a[1] - cur) - Math.abs(b[1] - cur))[0][0];
     snapTo(near);
   };
