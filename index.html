@@ -635,7 +635,8 @@ function boatPopup(p){
   return `<div class="pp"><b>${esc(titleOff(name))}</b>${esc(bits)}<br>${esc(nav)}<br><span class="note">Last heard ${esc(ago(p.seen))} · MMSI ${esc(p.mmsi)}</span><br><a href="https://www.marinetraffic.com/en/ais/details/ships/mmsi:${encodeURIComponent(p.mmsi)}" target="_blank" rel="noopener">More on MarineTraffic</a></div>`;
 }
 let boatAttr = '';
-const boatCanvas = L.canvas({padding:0.3});
+map.createPane('dots'); map.getPane('dots').style.zIndex = 350;  // below lines/shapes (400) so canvas dots don't swallow their taps
+const boatCanvas = L.canvas({padding:0.3, pane:'dots'});
 let boatMode = '';
 let boatBusy = false;
 async function loadBoats(){
@@ -674,7 +675,7 @@ async function loadBoatsInner(){
         let m = boats.get(id);
         if (mode === 'dots') {
           const col = boatCat(p.type)[1];
-          if (!m) { m = L.circleMarker([lat, lng], {renderer:boatCanvas, radius:(p.sog || 0) >= 0.5 ? 3.5 : 2.5, color:'#fff', weight:0.8, fillColor:col, fillOpacity:.9}).bindPopup(() => boatPopup(m._p), {maxWidth:260}).addTo(boatLayer); boats.set(id, m); }
+          if (!m) { m = L.circleMarker([lat, lng], {renderer:boatCanvas, pane:'dots', radius:(p.sog || 0) >= 0.5 ? 3.5 : 2.5, color:'#fff', weight:0.8, fillColor:col, fillOpacity:.9}).bindPopup(() => boatPopup(m._p), {maxWidth:260}).addTo(boatLayer); boats.set(id, m); }
           else m.setLatLng([lat, lng]);
         } else {
           const label = labels ? titleOff((p.name || '').trim()) : '';
@@ -705,7 +706,7 @@ map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBo
 
 /* ---------- world conflict (GDELT, refreshed by a GitHub job every 30 min) ---------- */
 const gdLayer = L.layerGroup();
-const gdCanvas = L.canvas({padding:0.3});
+const gdCanvas = L.canvas({padding:0.3, pane:'dots'});
 const GD_COL = {terror:'#e03131', combat:'#f08c00', mass:'#862e9c'};
 let gdData = null, gdAt = 0;
 const gdTime = s => Date.UTC(+s.slice(0,4), +s.slice(4,6) - 1, +s.slice(6,8), +s.slice(8,10), +s.slice(10,12));
@@ -721,7 +722,7 @@ function drawGd(){
   const since = Date.now() - +$('gdHours').value * 36e5;
   const ev = gdData.events.filter(e => gdTime(e.added) >= since);
   for (const e of ev) {
-    L.circleMarker([e.lat, e.lng], {renderer:gdCanvas, radius:4 + Math.min(6, e.sources), color:'#fff', weight:1, fillColor:GD_COL[e.cat] || '#e03131', fillOpacity:.85})
+    L.circleMarker([e.lat, e.lng], {renderer:gdCanvas, pane:'dots', radius:4 + Math.min(6, e.sources), color:'#fff', weight:1, fillColor:GD_COL[e.cat] || '#e03131', fillOpacity:.85})
       .bindPopup(() => gdPopup(e), {maxWidth:280}).addTo(gdLayer);
   }
   const counts = {terror:0, combat:0, mass:0}; for (const e of ev) counts[e.cat] = (counts[e.cat] || 0) + 1;
