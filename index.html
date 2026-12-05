@@ -100,12 +100,30 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .ctrypop table{border-collapse:collapse;margin-top:8px;font-size:13px;width:100%}
 .ctrypop th{text-align:left;font-weight:600;color:#5d6672;padding:2px 8px 2px 0;vertical-align:top;white-space:nowrap}
 .ctrypop td{padding:2px 0}
-.toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
+.search{position:absolute;z-index:1001;top:calc(12px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));right:72px;display:flex;align-items:center;gap:8px;background:var(--bg);color:var(--ink);border-radius:12px;padding:0 6px 0 12px;box-shadow:0 2px 10px rgba(0,0,0,.3);height:44px}
+@media(min-width:760px){.search{left:364px;right:auto;width:min(440px,calc(100vw - 440px))}}
+.search svg{flex:none;color:var(--mute)}
+.search input{flex:1;border:0;background:transparent;font:inherit;font-size:16px;color:var(--ink);outline:none;padding:0;height:100%;min-width:0}
+.search input::-webkit-search-cancel-button{display:none}
+.search button{border:0;background:transparent;font-size:22px;line-height:1;color:var(--mute);min-height:0;padding:4px 8px}
+.search ul{position:absolute;left:0;right:0;top:50px;margin:0;padding:6px 0;list-style:none;background:var(--bg);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.3);max-height:min(60vh,360px);overflow-y:auto}
+.search li{padding:9px 14px;cursor:pointer;display:grid}
+.search li b{font-weight:600}
+.search li span{font-size:13px;color:var(--mute)}
+.search li.on,.search li:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.hitpin{width:22px;height:22px;margin:4px;border-radius:50%;background:#111418;border:4px solid #ffd43b;box-shadow:0 0 0 3px rgba(17,20,24,.35),0 2px 8px rgba(0,0,0,.5)}
+.toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(66px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div class="toast" id="toast" hidden></div>
+<form class="search" id="search" role="search" autocomplete="off">
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  <input type="search" id="q" placeholder="Search places or addresses" aria-label="Search places or addresses" enterkeyhint="search" autocapitalize="off" spellcheck="false">
+  <button type="button" id="qClear" aria-label="Clear search" hidden>×</button>
+  <ul id="qList" role="listbox" hidden></ul>
+</form>
 <div class="fab">
   <button id="locate" title="Go to my location" aria-label="Go to my location">◎</button>
   <button id="addPin" title="Add a pin" aria-label="Add a pin">＋</button>
@@ -1314,6 +1332,94 @@ $('importFile').onchange = async e => {
   e.target.value = '';
 };
 drawPins();
+
+/* ---------- search (Esri World geocoder) ---------- */
+{
+  const GC = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer';
+  const q = $('q'), list = $('qList'), clear = $('qClear');
+  let items = [], active = -1, seq = 0, timer, hit = null;
+  const hitLayer = L.layerGroup().addTo(map);
+  const close = () => { list.hidden = true; active = -1; };
+  function render(){
+    list.textContent = '';
+    items.forEach((it, i) => {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option'); li.id = 'qopt' + i;
+      if (i === active) li.className = 'on';
+      const [main, ...rest] = it.text.split(', ');
+      const b = document.createElement('b'); b.textContent = main;
+      const sp = document.createElement('span'); sp.textContent = rest.join(', ');
+      li.append(b, sp);
+      li.addEventListener('pointerdown', e => { e.preventDefault(); choose(i); });
+      list.append(li);
+    });
+    list.hidden = !items.length;
+  }
+  async function suggest(text){
+    const my = ++seq;
+    const c = map.wrapLatLng(map.getCenter());
+    try {
+      const j = await (await fetch(`${GC}/suggest?text=${encodeURIComponent(text)}&location=${c.lng.toFixed(4)},${c.lat.toFixed(4)}&maxSuggestions=6&f=json`)).json();
+      if (my !== seq) return;
+      items = (j.suggestions || []).filter(s => !s.isCollection).map(s => ({text:s.text, magicKey:s.magicKey}));
+      active = items.length ? 0 : -1; render();
+    } catch(e) { items = []; render(); }
+  }
+  function show(lat, lng, label, extent){
+    hitLayer.clearLayers();
+    if (extent && isFinite(extent.xmin) && (extent.xmax - extent.xmin) > 0.02) map.flyToBounds([[extent.ymin, extent.xmin], [extent.ymax, extent.xmax]], {maxZoom:15, duration:1});
+    else map.flyTo([lat, lng], Math.max(map.getZoom(), 16), {duration:1});
+    hit = {lat, lng, label};
+    const m = L.marker([lat, lng], {icon:L.divIcon({className:'', iconSize:[30,30], iconAnchor:[15,15], popupAnchor:[0,-14], html:'<div class="hitpin"></div>'}), zIndexOffset:1000}).addTo(hitLayer);
+    m.bindPopup(`<div class="pp"><b>${esc(label)}</b><span class="note">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="row" style="margin-top:8px"><button type="button" class="primary" id="hitSave">Save as pin</button><button type="button" id="hitClose">Clear</button></div></div>`).openPopup();
+  }
+  async function choose(i){
+    const it = items[i]; if (!it) return;
+    q.value = it.text; close(); clear.hidden = false; q.blur();
+    try {
+      const j = await (await fetch(`${GC}/findAddressCandidates?SingleLine=${encodeURIComponent(it.text)}&magicKey=${encodeURIComponent(it.magicKey)}&maxLocations=1&f=json`)).json();
+      const cnd = (j.candidates || [])[0];
+      if (!cnd) { toast('Could not find that place'); return; }
+      show(cnd.location.y, cnd.location.x, it.text, cnd.extent);
+    } catch(e) { toast('Search is unavailable right now'); }
+  }
+  async function submit(){
+    const v = q.value.trim(); if (!v) return;
+    const ll = v.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+    if (ll && Math.abs(+ll[1]) <= 90 && Math.abs(+ll[2]) <= 180) { close(); q.blur(); show(+ll[1], +ll[2], `${(+ll[1]).toFixed(5)}, ${(+ll[2]).toFixed(5)}`); return; }
+    if (active >= 0 && items[active]) return choose(active);
+    try {
+      const c = map.wrapLatLng(map.getCenter());
+      const j = await (await fetch(`${GC}/findAddressCandidates?SingleLine=${encodeURIComponent(v)}&location=${c.lng.toFixed(4)},${c.lat.toFixed(4)}&maxLocations=1&f=json`)).json();
+      const cnd = (j.candidates || [])[0];
+      if (!cnd) { toast('No match for that search'); return; }
+      close(); q.blur(); show(cnd.location.y, cnd.location.x, cnd.address || v, cnd.extent);
+    } catch(e) { toast('Search is unavailable right now'); }
+  }
+  q.addEventListener('input', () => {
+    clear.hidden = !q.value;
+    clearTimeout(timer);
+    const v = q.value.trim();
+    if (v.length < 2 || /^-?\d+(\.\d+)?\s*[, ]/.test(v)) { seq++; items = []; render(); return; }
+    timer = setTimeout(() => suggest(v), 220);
+  });
+  q.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); active = (active + 1) % items.length; render(); }
+    else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); active = (active - 1 + items.length) % items.length; render(); }
+    else if (e.key === 'Escape') { close(); q.blur(); }
+  });
+  q.addEventListener('focus', () => { if (items.length) list.hidden = false; });
+  q.addEventListener('blur', () => setTimeout(close, 150));
+  $('search').addEventListener('submit', e => { e.preventDefault(); submit(); });
+  clear.addEventListener('click', () => { q.value = ''; clear.hidden = true; items = []; render(); hitLayer.clearLayers(); hit = null; q.focus(); });
+  document.addEventListener('click', e => {
+    if (e.target.id === 'hitSave' && hit) {
+      const p = {id:Date.now().toString(36), lat:hit.lat, lng:hit.lng, name:hit.label.split(', ')[0].slice(0, 60), note:hit.label, color:COLORS.Purple};
+      pins.push(p); savePins(); hitLayer.clearLayers(); hit = null; map.closePopup(); toast('Saved to My pins');
+    }
+    if (e.target.id === 'hitClose') { hitLayer.clearLayers(); hit = null; map.closePopup(); }
+  });
+}
 
 /* ---------- locate + panel ---------- */
 $('locate').onclick = () => {
