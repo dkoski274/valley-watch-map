@@ -751,7 +751,7 @@ async function loadBoatsInner(){
     }
     for (const [id, m] of boats) if (!seen.has(id)) { boatLayer.removeLayer(m); boats.delete(id); }
     const under = [...boats.values()].filter(m => (m._p.sog || 0) >= 0.5).length;
-    const attr = Object.values(attrs).join('; ');
+    const attr = [...new Set(Object.values(attrs).join('; ').split(/;\s*/).map(x => x.replace(/\s*\(https?:[^)]*\)/g, '').trim()).filter(Boolean))].join('; ');
     if (attr && attr !== boatAttr) { if (boatAttr) map.attributionControl.removeAttribution(boatAttr); map.attributionControl.addAttribution(attr); boatAttr = attr; }
     $('st-boat').textContent = (boats.size ? `${boats.size.toLocaleString()} in view · ${under.toLocaleString()} under way` : 'No boats in view') + ` · updated ${hhmm(new Date())}` + (partial ? ' · showing the area around the center' : truncated ? ' · zoom in for all' : '');
   } catch(e) { $('st-boat').textContent = 'Boat feed unreachable, retrying · ' + e.message; }
