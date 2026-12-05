@@ -36,33 +36,38 @@ def blotter_links():
 
 
 def parse_pdf(raw):
-    rows = []
+    """Split each line into columns using the x positions of the Location and Comments headers."""
+    rows, cols = [], None
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         for page in pdf.pages:
-            got = False
-            for table in page.extract_tables() or []:
-                for cells in table:
-                    cells = [re.sub(r"\s+", " ", c or "").strip() for c in cells]
-                    if not cells or not re.match(r"^\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}", cells[0]):
-                        continue
-                    got = True
-                    m = re.match(r"^(\d{1,2}/\d{1,2}/\d{4})\s+(\d{1,2}:\d{2})", cells[0])
-                    rest = cells[1:] + [""] * 4
-                    num_i = next((i for i, c in enumerate(rest) if re.fullmatch(r"\d{4}-\d{6,9}", c)), None)
-                    if num_i is None:
-                        typ, num, loc, note = rest[0], "", rest[1], " ".join(rest[2:]).strip()
-                    else:
-                        typ = " ".join(rest[:num_i]).strip()
-                        num, loc = rest[num_i], rest[num_i + 1]
-                        note = " ".join(rest[num_i + 2:]).strip()
-                    rows.append(dict(date=m.group(1), time=m.group(2), type=typ, num=num, loc=loc, note=note))
-            if got:
+            words = page.extract_words(keep_blank_chars=False, use_text_flow=False, x_tolerance=1.5)
+            hdr = {w["text"].lower(): w["x0"] for w in words if w["text"].lower() in ("location", "comments", "comment")}
+            if "location" in hdr:
+                cols = (hdr["location"] - 2, hdr.get("comments", hdr.get("comment", 10**6)) - 2)
+            if not cols:
                 continue
-            # Fallback: plain text lines "date time type number location"
-            for line in (page.extract_text() or "").splitlines():
-                m = ROW.match(line.strip())
+            lines = []
+            for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
+                if lines and abs(lines[-1][0] - w["top"]) <= 3:
+                    lines[-1][1].append(w)
+                else:
+                    lines.append([w["top"], [w]])
+            for _, ws in lines:
+                left = " ".join(w["text"] for w in ws if w["x0"] < cols[0])
+                loc = " ".join(w["text"] for w in ws if cols[0] <= w["x0"] < cols[1])
+                com = " ".join(w["text"] for w in ws if w["x0"] >= cols[1])
+                m = re.match(r"^(\d{1,2}/\d{1,2}/\d{4})\s+(\d{1,2}:\d{2})\s*(.*)$", left)
                 if m:
-                    rows.append(dict(date=m.group(1), time=m.group(2), type=m.group(3), num=m.group(4), loc=m.group(5), note=""))
+                    rest = m.group(3)
+                    n = re.search(r"(\d{4}-\d{6,9})", rest)
+                    typ = (rest[:n.start()] if n else rest).strip()
+                    rows.append(dict(date=m.group(1), time=m.group(2), type=typ, num=n.group(1) if n else "", loc=loc, note=com))
+                elif rows and (loc or com) and not re.search(r"^(call|incident)\b", left.strip(), re.I):
+                    # wrapped text belongs to the row above
+                    if left.strip() and not re.match(r"^[A-Z][a-z]+ \d{1,2}, \d{4}$", left.strip()):
+                        rows[-1]["type"] = (rows[-1]["type"] + " " + left).strip()
+                    if loc: rows[-1]["loc"] = (rows[-1]["loc"] + " " + loc).strip()
+                    if com: rows[-1]["note"] = (rows[-1]["note"] + " " + com).strip()
     return rows
 
 
