@@ -209,6 +209,15 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <p class="note">Loaded live from county assessor maps for what's in view: Ada, Canyon, Snohomish and King counties, plus Idaho statewide parcels elsewhere. Lines are approximate, not a survey. Snohomish County includes owner names. Ada, Canyon and King counties leave owner names out of their map data, so their parcels show the address and parcel number with a link to the county's owner lookup.</p>
     </div>
 
+    <h2>My spreadsheet</h2>
+    <form class="row" id="sheetForm">
+      <input type="text" id="sheetUrl" placeholder="Published CSV link" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1">
+      <button type="submit">Load</button>
+    </form>
+    <div class="row" style="margin-top:6px"><button type="button" id="sheetFileBtn">Open a CSV file</button><input type="file" id="sheetFile" accept=".csv,text/csv" hidden><button type="button" id="sheetClear">Clear</button></div>
+    <p class="status" id="st-sheet" style="margin-top:6px">No spreadsheet loaded</p>
+    <p class="note">Needs a location for each row: latitude and longitude columns, or a place, city or address column. Every other column shows when you tap a pin. Google Sheets: File → Share → Publish to web → pick the sheet → Comma-separated values (.csv) → Publish, then paste that link here. A published link refreshes every 15 minutes.</p>
+
     <h2>My pins</h2>
     <div class="pins" id="pins"></div>
     <div class="row" style="margin-top:8px">
@@ -222,6 +231,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -931,6 +941,7 @@ for (const n of ['crime','air','wx','traf']) {
   toggle(n);
 }
 if (store.get('on-gd', false)) { $('t-gd').checked = true; $('sub-gd').hidden = false; gdLayer.addTo(map); every('gd', () => loadGd(true), 15 * 6e4); }
+if (store.get('sheetUrl', '')) every('sheet', loadSheetUrl, 15 * 6e4);
 if (store.get('on-boat', true)) { $('t-boat').checked = true; $('sub-boat').hidden = false; boatLayer.addTo(map); every('boat', loadBoats, 30e3); }
 if (!$('t-wx').checked) loadWx();
 let moveT;
@@ -1011,6 +1022,86 @@ $('parLabels').onchange = loadParcels;
 let parMoveT;
 map.on('moveend', () => { clearTimeout(parMoveT); parMoveT = setTimeout(loadParcels, 450); });
 if (store.get('on-par', false)) { $('t-par').checked = true; $('sub-par').hidden = false; parLayer.addTo(map); loadParcels(); }
+
+/* ---------- my spreadsheet (CSV from a published link or a local file) ---------- */
+const sheetLayer = L.layerGroup().addTo(map);
+const geoCache = new Map();   // place text -> [lat, lng] or null, for this session only
+const pick = (cols, names) => cols.find(c => names.includes(c.toLowerCase().replace(/[^a-z]/g, '')));
+async function geocodePlace(q){
+  if (geoCache.has(q)) return geoCache.get(q);
+  let p = null;
+  try {
+    const j = await (await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(q)}&maxLocations=1&f=json`)).json();
+    const c = (j.candidates || [])[0];
+    if (c && c.score >= 80) p = [c.location.y, c.location.x];
+  } catch(e) {}
+  geoCache.set(q, p);
+  return p;
+}
+function sheetPopup(row, cols){
+  const title = row[pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name']) || cols[0]] || 'Row';
+  const lines = cols.filter(c => row[c] && String(row[c]).trim()).map(c => {
+    const v = String(row[c]).trim();
+    const val = /^https?:\/\/\S+$/.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a>` : esc(v.slice(0, 280));
+    return `<span class="note">${esc(c)}</span> ${val}`;
+  });
+  return `<div class="pp"><b>${esc(String(title).slice(0, 80))}</b>${lines.join('<br>')}</div>`;
+}
+async function plotSheet(text, label){
+  const parsed = Papa.parse(text.trim(), {header:true, skipEmptyLines:true});
+  const rows = parsed.data, cols = (parsed.meta.fields || []).filter(Boolean);
+  if (!rows.length) { $('st-sheet').textContent = 'That file has no rows'; return; }
+  const latC = pick(cols, ['lat', 'latitude', 'y']), lngC = pick(cols, ['lng', 'lon', 'long', 'longitude', 'x']);
+  const placeC = pick(cols, ['location', 'place', 'city', 'address', 'geo', 'area', 'region', 'userlocation', 'country']);
+  if (!(latC && lngC) && !placeC) { $('st-sheet').textContent = `No location column found. Columns: ${cols.join(', ')}`; return; }
+  sheetLayer.clearLayers();
+  let placed = 0, missed = 0, done = 0;
+  const bounds = [];
+  for (const row of rows.slice(0, 1000)) {
+    let p = null;
+    if (latC && lngC && isFinite(parseFloat(row[latC])) && isFinite(parseFloat(row[lngC]))) p = [parseFloat(row[latC]), parseFloat(row[lngC])];
+    else if (placeC && row[placeC] && String(row[placeC]).trim()) p = await geocodePlace(String(row[placeC]).trim());
+    done++;
+    if (done % 20 === 0) $('st-sheet').textContent = `Placing rows… ${done} of ${Math.min(rows.length, 1000)}`;
+    if (!p) { missed++; continue; }
+    // rows at the same place get spread slightly so each stays tappable
+    const jitter = () => (Math.random() - 0.5) * 0.004;
+    const ll = [p[0] + jitter(), p[1] + jitter()];
+    L.circleMarker(ll, {radius:7, color:'#fff', weight:2, fillColor:'#0b7285', fillOpacity:.9}).bindPopup(() => sheetPopup(row, cols), {maxWidth:300}).addTo(sheetLayer);
+    bounds.push(ll); placed++;
+  }
+  $('st-sheet').textContent = `${placed} of ${rows.length} rows on the map from ${label}` + (missed ? ` · ${missed} had no findable location` : '') + ` · ${hhmm(new Date())}`;
+  if (bounds.length && !sheetLayer._fitted) { map.fitBounds(bounds, {maxZoom:12, padding:[30, 30]}); sheetLayer._fitted = true; }
+}
+async function loadSheetUrl(){
+  const u = store.get('sheetUrl', '');
+  if (!u) return;
+  try {
+    const r = await fetch(u + (u.includes('?') ? '&' : '?') + 't=' + Math.floor(Date.now() / 6e4));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const t = await r.text();
+    if (/^\s*<!doctype html|^\s*<html/i.test(t)) throw new Error('that link is a web page, not a CSV. Use File → Share → Publish to web → CSV');
+    await plotSheet(t, 'your spreadsheet');
+  } catch(e) { $('st-sheet').textContent = 'Could not load the spreadsheet: ' + e.message; }
+}
+$('sheetUrl').value = store.get('sheetUrl', '');
+$('sheetForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('sheetUrl').value.trim();
+  if (!/^https:\/\//.test(v)) { $('st-sheet').textContent = 'Paste a link that starts with https://'; return; }
+  store.set('sheetUrl', v); sheetLayer._fitted = false;
+  $('st-sheet').textContent = 'Loading…';
+  every('sheet', loadSheetUrl, 15 * 6e4);
+});
+$('sheetFileBtn').onclick = () => $('sheetFile').click();
+$('sheetFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  stop('sheet'); sheetLayer._fitted = false;
+  $('st-sheet').textContent = 'Reading file…';
+  await plotSheet(await f.text(), f.name);
+  e.target.value = '';
+};
+$('sheetClear').onclick = () => { stop('sheet'); store.set('sheetUrl', ''); $('sheetUrl').value = ''; sheetLayer.clearLayers(); $('st-sheet').textContent = 'No spreadsheet loaded'; };
 
 /* ---------- pins ---------- */
 const COLORS = {Purple:'#7c3aed', Red:'#e11d48', Green:'#16a34a', Orange:'#ea580c', Blue:'#2563eb', Black:'#111418'};
