@@ -1,0 +1,31 @@
+name: FAA flight restrictions
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *"   # every 15 minutes
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: tfr
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/tfr.py
+        env:
+          OUT: out
+      - name: Publish to the tfr-data branch (single commit, no history)
+        run: |
+          cd out
+          git init -q -b tfr-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add tfr.json
+          git commit -qm "FAA temporary flight restrictions"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" tfr-data
