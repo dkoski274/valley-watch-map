@@ -90,6 +90,8 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .boatkey{gap:6px 12px;font-size:12.5px;color:var(--mute)}
 .boatkey span{display:inline-flex;align-items:center;gap:5px}
 .boatkey i{width:9px;height:9px;border-radius:50%}
+.miltag{display:inline-block;background:#5c7c2a;color:#fff;font-weight:700;font-size:11px;padding:0 6px;border-radius:3px}
+.plane.mil b{background:#5c7c2a;color:#fff}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -131,6 +133,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label class="sw"><input type="checkbox" id="t-air" checked><span></span></label>
     </div>
     <div class="sub" id="sub-air">
+      <label class="row"><input type="checkbox" id="airMil"> Only military aircraft</label>
       <form class="row" id="relayForm">
         <input type="text" id="relayUrl" placeholder="Relay URL (https://…workers.dev)" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1">
         <button type="submit">Save</button>
@@ -144,8 +147,9 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label class="sw"><input type="checkbox" id="t-boat"><span></span></label>
     </div>
     <div class="sub" id="sub-boat" hidden>
-      <div class="row boatkey"><span><i style="background:#e8590c"></i>Cargo</span><span><i style="background:#c92a2a"></i>Tanker</span><span><i style="background:#1971c2"></i>Passenger/ferry</span><span><i style="background:#2b8a3e"></i>Fishing</span><span><i style="background:#7048e8"></i>Tug/service</span><span><i style="background:#d6336c"></i>Pleasure/sail</span><span><i style="background:#868e96"></i>Other</span></div>
+      <div class="row boatkey"><span><i style="background:#e8590c"></i>Cargo</span><span><i style="background:#c92a2a"></i>Tanker</span><span><i style="background:#1971c2"></i>Passenger/ferry</span><span><i style="background:#2b8a3e"></i>Fishing</span><span><i style="background:#7048e8"></i>Tug/service</span><span><i style="background:#d6336c"></i>Pleasure/sail</span><span><i style="background:#5c7c2a"></i>Military</span><span><i style="background:#364fc7"></i>Law enforcement</span><span><i style="background:#868e96"></i>Other</span></div>
       <label class="row"><input type="checkbox" id="boatMoving"> Only boats under way</label>
+      <label class="row"><input type="checkbox" id="boatMil"> Only military and law enforcement vessels</label>
       <p class="note">Live AIS positions from <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a> (AISHub, aisstream.io and volunteer receivers; volunteer data © Open Waters AIS volunteer database, ODbL). Coverage is near shore, within radio range of receivers; boats far offshore may not appear.</p>
     </div>
 
@@ -485,8 +489,35 @@ map.on('zoomend moveend', () => { if (map.getZoom() >= PIN_ZOOM || map.hasLayer(
 /* ---------- aircraft ---------- */
 const airLayer = L.layerGroup();
 const planes = new Map();
-const planeIcon = (trk, alt, name) => L.divIcon({className:'plane', iconSize:[18,18], iconAnchor:[9,9],
-  html:`<svg width="18" height="18" viewBox="0 0 24 24" style="transform:rotate(${trk||0}deg)"><path fill="${alt==='ground'?'#8a94a0':'#2b9bf0'}" stroke="#fff" stroke-width="1" d="M12 2c.8 0 1.3.9 1.3 2v5l8 4.5v2l-8-2.3v5l2.5 1.8v1.6L12 20.6 8.2 21.6V20l2.5-1.8v-5l-8 2.3v-2l8-4.5V4c0-1.1.5-2 1.3-2z"/></svg>${name?`<b>${esc(name)}</b>`:''}`});
+const planeIcon = (trk, alt, name, mil) => L.divIcon({className:'plane' + (mil ? ' mil' : ''), iconSize:[18,18], iconAnchor:[9,9],
+  html:`<svg width="18" height="18" viewBox="0 0 24 24" style="transform:rotate(${trk||0}deg)"><path fill="${mil ? '#5c7c2a' : alt==='ground' ? '#8a94a0' : '#2b9bf0'}" stroke="#fff" stroke-width="1" d="M12 2c.8 0 1.3.9 1.3 2v5l8 4.5v2l-8-2.3v5l2.5 1.8v1.6L12 20.6 8.2 21.6V20l2.5-1.8v-5l-8 2.3v-2l8-4.5V4c0-1.1.5-2 1.3-2z"/></svg>${name?`<b>${esc(name)}</b>`:''}`});
+// Airline / operator names from ICAO callsign prefixes (the 3 letters before the flight number)
+const AIRLINES = {AAL:'American Airlines',ASA:'Alaska Airlines',QXE:'Horizon Air (Alaska)',DAL:'Delta Air Lines',UAL:'United Airlines',SWA:'Southwest Airlines',JBU:'JetBlue',NKS:'Spirit Airlines',FFT:'Frontier Airlines',HAL:'Hawaiian Airlines',SKW:'SkyWest Airlines',ENY:'Envoy (American Eagle)',RPA:'Republic Airways',EDV:'Endeavor Air (Delta Connection)',ASH:'Mesa Airlines (United Express)',PDT:'Piedmont (American Eagle)',JIA:'PSA (American Eagle)',GJS:'GoJet (United Express)',AAY:'Allegiant Air',SCX:'Sun Country',MXY:'Breeze Airways',VXP:'Avelo Airlines',CPZ:'Compass Airlines',KAP:'Cape Air',FDX:'FedEx',UPS:'UPS Airlines',ABX:'ABX Air',ATN:'Air Transport International',GTI:'Atlas Air',CKS:'Kalitta Air',AMF:'Ameriflight',MTN:'Mountain Air Cargo',SOO:'Southern Air',PAC:'Polar Air Cargo',ACA:'Air Canada',JZA:'Jazz (Air Canada Express)',ROU:'Air Canada Rouge',WJA:'WestJet',WEN:'WestJet Encore',TSC:'Air Transat',POE:'Porter Airlines',FLE:'Flair Airlines',AMX:'Aeromexico',VOI:'Volaris',VIV:'VivaAerobus',BAW:'British Airways',VIR:'Virgin Atlantic',DLH:'Lufthansa',AFR:'Air France',KLM:'KLM',ICE:'Icelandair',SAS:'SAS',EIN:'Aer Lingus',JAL:'Japan Airlines',ANA:'All Nippon Airways',KAL:'Korean Air',AAR:'Asiana Airlines',CPA:'Cathay Pacific',EVA:'EVA Air',CAL:'China Airlines',SIA:'Singapore Airlines',QFA:'Qantas',ANZ:'Air New Zealand',UAE:'Emirates',QTR:'Qatar Airways',ETD:'Etihad',THY:'Turkish Airlines',CSN:'China Southern',CES:'China Eastern',CCA:'Air China',FJI:'Fiji Airways',PAL:'Philippine Airlines',SWR:'Swiss',AUA:'Austrian',IBE:'Iberia',EJA:'NetJets',LXJ:'Flexjet',JRE:'JetReady',WUP:'Wheels Up',XSR:'Executive AirShare',RCH:'US Air Force (Air Mobility Command)',PAT:'US Army',CNV:'US Navy',SPAR:'US Air Force (VIP)',CFC:'Canadian Forces',NASA:'NASA'};
+const TYPES = {B737:'Boeing 737',B738:'Boeing 737-800',B739:'Boeing 737-900',B38M:'Boeing 737 MAX 8',B39M:'Boeing 737 MAX 9',B3XM:'Boeing 737 MAX 10',B752:'Boeing 757-200',B753:'Boeing 757-300',B763:'Boeing 767-300',B764:'Boeing 767-400',B772:'Boeing 777-200',B77W:'Boeing 777-300ER',B77L:'Boeing 777-200LR',B788:'Boeing 787-8',B789:'Boeing 787-9',B78X:'Boeing 787-10',B744:'Boeing 747-400',B748:'Boeing 747-8',A319:'Airbus A319',A320:'Airbus A320',A321:'Airbus A321',A20N:'Airbus A320neo',A21N:'Airbus A321neo',A332:'Airbus A330-200',A333:'Airbus A330-300',A339:'Airbus A330-900neo',A359:'Airbus A350-900',A35K:'Airbus A350-1000',A388:'Airbus A380',BCS1:'Airbus A220-100',BCS3:'Airbus A220-300',E75L:'Embraer 175',E75S:'Embraer 175',E170:'Embraer 170',E190:'Embraer 190',E195:'Embraer 195',E290:'Embraer E190-E2',CRJ2:'Bombardier CRJ-200',CRJ7:'Bombardier CRJ-700',CRJ9:'Bombardier CRJ-900',DH8D:'De Havilland Dash 8-400',DH8A:'De Havilland Dash 8-100',AT76:'ATR 72-600',AT75:'ATR 72-500',C172:'Cessna 172',C182:'Cessna 182',C206:'Cessna 206',C208:'Cessna Caravan',C150:'Cessna 150',C152:'Cessna 152',PA28:'Piper Cherokee',PA32:'Piper Saratoga',SR22:'Cirrus SR22',SR20:'Cirrus SR20',SF50:'Cirrus Vision Jet',DA40:'Diamond DA40',DA42:'Diamond DA42',BE20:'Beechcraft King Air 200',BE35:'Beechcraft Bonanza',BE36:'Beechcraft Bonanza',PC12:'Pilatus PC-12',PC24:'Pilatus PC-24',C25A:'Cessna Citation CJ2',C25B:'Cessna Citation CJ3',C56X:'Cessna Citation Excel',C68A:'Cessna Citation Latitude',C700:'Cessna Citation Longitude',CL35:'Bombardier Challenger 350',CL60:'Bombardier Challenger 600',GLF4:'Gulfstream IV',GLF5:'Gulfstream V',GLF6:'Gulfstream G650',GL5T:'Bombardier Global 5000',GLEX:'Bombardier Global Express',E55P:'Embraer Phenom 300',E50P:'Embraer Phenom 100',H60:'Sikorsky Black Hawk',UH60:'Sikorsky Black Hawk',EC35:'Airbus H135',EC45:'Airbus H145',AS50:'Airbus AS350',B06:'Bell 206',B407:'Bell 407',R44:'Robinson R44',R22:'Robinson R22',C17:'Boeing C-17 Globemaster',C130:'Lockheed C-130 Hercules',C30J:'Lockheed C-130J',K35R:'Boeing KC-135',KC46:'Boeing KC-46',P8:'Boeing P-8 Poseidon',E3TF:'Boeing E-3 Sentry',F16:'F-16 Fighting Falcon',F18H:'F/A-18 Super Hornet',F15:'F-15 Eagle',F35:'F-35 Lightning II',A10:'A-10 Thunderbolt II',V22:'V-22 Osprey',B52:'B-52 Stratofortress',GLF3:'Gulfstream III'};
+function aircraftInfo(a){
+  const call = (a.flight || '').trim(), reg = (a.r || '').trim();
+  const mil = ((a.dbFlags || 0) & 1) === 1;
+  const m = call.match(/^([A-Z]{3,4})(\d[\dA-Z]*)$/);
+  let operator = '', flightNo = '';
+  if (m && AIRLINES[m[1]]) { operator = AIRLINES[m[1]]; flightNo = m[2]; }
+  const usReg = /^N[0-9][0-9A-Z]{0,4}$/.test(reg);
+  const kind = mil ? 'Military' : operator ? '' : (usReg && call === reg ? 'Private / general aviation' : '');
+  return {call, reg, mil, operator, flightNo, usReg, kind, typeName: TYPES[a.t] || a.t || 'Unknown type'};
+}
+function planePopup(a){
+  const i = aircraftInfo(a);
+  const head = i.operator ? `${i.operator}${i.flightNo ? ' ' + i.flightNo : ''}` : (i.call || i.reg || a.hex);
+  const alt = a.alt_baro === 'ground' ? 'On the ground' : (a.alt_baro != null ? `${(+a.alt_baro).toLocaleString()} ft` : 'Altitude unknown');
+  const lines = [
+    i.mil ? '<span class="miltag">Military</span>' : (i.kind ? esc(i.kind) : ''),
+    esc(i.typeName) + (i.reg ? ' · ' + esc(i.reg) : ''),
+    `${alt} · ${a.gs != null ? Math.round(a.gs) + ' kt' : 'speed unknown'}`,
+    i.operator && i.call ? `Callsign ${esc(i.call)}` : '',
+    i.usReg ? `<a href="https://registry.faa.gov/AircraftInquiry/Search/NNumberResult?nNumberTxt=${encodeURIComponent(i.reg)}" target="_blank" rel="noopener">Registered owner (FAA registry)</a>` : '',
+    `<a href="https://globe.adsb.lol/?icao=${encodeURIComponent(a.hex)}" target="_blank" rel="noopener">Track this flight</a>`,
+  ].filter(Boolean);
+  return `<div class="pp"><b>${esc(head)}</b>${lines.join('<br>')}</div>`;
+}
 
 // Split the view into cells no bigger than the feed allows; nearest-to-center first, capped.
 function viewCells(cellLat, cellLngAt, max){
@@ -528,29 +559,34 @@ async function loadAirInner(){
     } catch(e){}
   }
   if (!ok) { $('st-air').textContent = 'Relay not answering, retrying'; return; }
-  const labels = map.getZoom() >= 10;
-  for (const a of all.values()) {
-    const name = (a.flight || a.r || a.hex || '').trim();
-    const pop = `<div class="pp"><b>${esc(name)}</b>${esc(a.t || 'Unknown type')}${a.r ? ' · '+esc(a.r) : ''}<br>${a.alt_baro==='ground'?'On ground':esc(a.alt_baro)+' ft'} · ${a.gs!=null?Math.round(a.gs)+' kt':'—'}</div>`;
+  const labels = map.getZoom() >= 10, onlyMil = $('airMil').checked;
+  let milCount = 0;
+  for (const [hex, a] of [...all]) {
+    const i = aircraftInfo(a);
+    if (i.mil) milCount++;
+    if (onlyMil && !i.mil) { all.delete(hex); continue; }
+    const name = i.operator ? `${i.operator.replace(/ \(.*\)$/, '').replace(/ Airlines?$| Air Lines$/, '')} ${i.flightNo}` : (i.call || i.reg || a.hex);
     let m = planes.get(a.hex);
-    if (!m) { m = L.marker([a.lat, a.lon], {icon:planeIcon(a.track, a.alt_baro, labels ? name : '')}).bindPopup(pop).addTo(airLayer); planes.set(a.hex, m); }
-    else { m.setLatLng([a.lat, a.lon]); m.setIcon(planeIcon(a.track, a.alt_baro, labels ? name : '')); m.setPopupContent(pop); }
+    if (!m) { m = L.marker([a.lat, a.lon], {icon:planeIcon(a.track, a.alt_baro, labels ? name : '', i.mil)}).bindPopup(() => planePopup(m._a)).addTo(airLayer); planes.set(a.hex, m); }
+    else { m.setLatLng([a.lat, a.lon]); m.setIcon(planeIcon(a.track, a.alt_baro, labels ? name : '', i.mil)); }
+    m._a = a;
   }
   for (const [k, m] of planes) if (!all.has(k)) { airLayer.removeLayer(m); planes.delete(k); }
-  $('st-air').textContent = `${all.size.toLocaleString()} in view · updated ${hhmm(new Date())}` + (partial ? ' · showing the area around the center' : '');
+  $('st-air').textContent = (onlyMil ? `${milCount} military in view` : `${all.size.toLocaleString()} in view${milCount ? ` · ${milCount} military` : ''}`) + ` · updated ${hhmm(new Date())}` + (partial ? ' · showing the area around the center' : '');
 }
 
 /* ---------- boats (AIS via Open Waters, live) ---------- */
 const boatLayer = L.layerGroup();
 const boats = new Map();
 const BOAT_CATS = [
+  [t => t === 35, 'Military', '#5c7c2a'],
+  [t => t === 55, 'Law enforcement', '#364fc7'],
   [t => t >= 70 && t <= 79, 'Cargo', '#e8590c'],
   [t => t >= 80 && t <= 89, 'Tanker', '#c92a2a'],
   [t => t >= 60 && t <= 69, 'Passenger / ferry', '#1971c2'],
   [t => t === 30, 'Fishing', '#2b8a3e'],
   [t => [31, 32, 33, 34, 50, 51, 52, 53, 54, 55, 58].includes(t), 'Tug / service', '#7048e8'],
   [t => t === 36 || t === 37, 'Pleasure / sailing', '#d6336c'],
-  [t => t === 35, 'Military', '#495057'],
   [t => t >= 40 && t <= 49, 'High-speed craft', '#1098ad'],
 ];
 const boatCat = t => { t = +t; for (const [f, n, c] of BOAT_CATS) if (f(t)) return [n, c]; return ['Other / unknown', '#868e96']; };
@@ -594,7 +630,7 @@ async function loadBoatsInner(){
       return r.json();
     }));
     if (mode !== boatMode) { boatLayer.clearLayers(); boats.clear(); boatMode = mode; }
-    const onlyMoving = $('boatMoving').checked;
+    const onlyMoving = $('boatMoving').checked, onlyMil = $('boatMil').checked;
     const labels = map.getZoom() >= 12;
     const seen = new Set();
     let truncated = false, attrs = {};
@@ -605,6 +641,7 @@ async function loadBoatsInner(){
         const p = f.properties || {};
         if (p.kind && p.kind !== 'vessel') continue;
         if (onlyMoving && (p.sog || 0) < 0.5) continue;
+        if (onlyMil && !(+p.type === 35 || +p.type === 55)) continue;
         const id = String(p.mmsi);
         if (seen.has(id)) continue;
         seen.add(id);
@@ -636,7 +673,8 @@ $('t-boat').addEventListener('change', () => {
   if (on) { boatLayer.addTo(map); every('boat', loadBoats, 30e3); }
   else { stop('boat'); map.removeLayer(boatLayer); boatLayer.clearLayers(); boats.clear(); if (boatAttr) { map.attributionControl.removeAttribution(boatAttr); boatAttr = ''; } $('st-boat').textContent = 'Off'; }
 });
-$('boatMoving').onchange = () => { boatLayer.clearLayers(); boats.clear(); boatMode = ''; loadBoats(); };
+$('boatMoving').onchange = $('boatMil').onchange = () => { boatLayer.clearLayers(); boats.clear(); boatMode = ''; loadBoats(); };
+$('airMil').onchange = () => { airLayer.clearLayers(); planes.clear(); loadAir(); };
 let boatMoveT;
 map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBoats, 600); });
 
