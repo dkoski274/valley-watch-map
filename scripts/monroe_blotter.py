@@ -12,7 +12,7 @@ UA = "valley-watch-map/1.0 (github.com/dkoski274/valley-watch-map)"
 KEEP_DAYS = 400
 
 # Calls that are not crimes or that point at vulnerable people are left off the map.
-SKIP = re.compile(r"\b(CPS|APS|child protect|adult protect|welfare|mental|crisis|suicid|death|deceased|overdose|sex|rape|molest|indecent|lewd|runaway|missing|found property|lost property|animal|civil|assist|info|information|agency|transport|false alarm|alarm)\b", re.I)
+SKIP = re.compile(r"\b(CPS|APS|child protect|adult protect|welfare|mental|crisis|suicid|death|deceased|overdose|sex|rape|molest|indecent|lewd|runaway|missing|found property|lost property|animal|civil|assist|info|information|agency|transport|false alarm|alarm|escort)\b|^property$", re.I)
 PERSON = re.compile(r"assault|harass|threat|domestic|\bDV\b|intimidat|kidnap|stalk|menac|violation of (a )?(no.contact|protection|court) order|NCO|VNCO|reckless endanger", re.I)
 SOCIETY = re.compile(r"\bDUI\b|warrant|drug|narcot|controlled substance|trespass|weapon|firearm|disorderly|liquor|minor in possession|\bMIP\b|obstruct|resist|eluding|DWLS|suspended|license|prostitut", re.I)
 PROPERTY = re.compile(r"burglar|theft|shoplift|steal|stolen|prowl|mischief|vandal|graffiti|fraud|forger|identity|robber|arson|embezzl|possession of stolen|PSP|\bTMV|taking motor|counterfeit|scam", re.I)
@@ -53,6 +53,9 @@ def parse_pdf(raw):
                 else:
                     lines.append([w["top"], [w]])
             for _, ws in lines:
+                whole = " ".join(w["text"] for w in ws).strip()
+                if re.fullmatch(r"(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}", whole):
+                    continue  # date heading between groups of rows
                 left = " ".join(w["text"] for w in ws if w["x0"] < cols[0])
                 loc = " ".join(w["text"] for w in ws if cols[0] <= w["x0"] < cols[1])
                 com = " ".join(w["text"] for w in ws if w["x0"] >= cols[1])
