@@ -217,6 +217,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <button type="submit">Load</button>
     </form>
     <div class="row" style="margin-top:6px"><button type="button" id="sheetFileBtn">Open a CSV file</button><input type="file" id="sheetFile" accept=".csv,text/csv" hidden><button type="button" id="sheetClear">Clear</button></div>
+    <label class="row" style="margin-top:6px"><input type="checkbox" id="sheetRecent" checked> Only the last 48 hours</label>
     <p class="status" id="st-sheet" style="margin-top:6px">No spreadsheet loaded</p>
     <p class="note">Needs a location for each row: latitude and longitude columns, or a place, city or address column. Every other column shows when you tap a pin. Google Sheets: File → Share → Publish to web → pick the sheet → Comma-separated values (.csv) → Publish, then paste that link here. A published link refreshes every 15 minutes.</p>
 
@@ -1042,6 +1043,23 @@ async function geocodePlace(q){
   geoCache.set(q, p);
   return p;
 }
+// Latest date mentioned in a free-text date cell: "Dec 3-4, 2026", "Dec 3, 2026 evening / press Dec 4", "2026-12-04", "12/4/2026"
+const MONTHS = {jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11};
+function latestDate(text){
+  const t = String(text || ''), now = new Date();
+  const yearIn = (t.match(/\b(20\d\d)\b/) || [])[1];
+  let best = null;
+  const take = d => { if (!isNaN(d) && (!best || d > best)) best = d; };
+  for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/g)) take(new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59));
+  for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/g)) take(new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[1] - 1, +m[2], 23, 59));
+  for (const m of t.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?(?:(?:st|nd|rd|th))?(?:,?\s*(20\d\d))?/gi)) {
+    const mo = MONTHS[m[1].toLowerCase()];
+    let y = +(m[4] || yearIn || now.getFullYear());
+    if (!m[4] && !yearIn && mo > now.getMonth() + 1) y--;   // "Dec 30" read in January means last year
+    take(new Date(y, mo, +(m[3] || m[2]), 23, 59));
+  }
+  return best;
+}
 function sheetPopup(row, cols){
   const titleC = pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0];
   const sumC = cols.find(c => /summary|incident|post|text|description|details/i.test(c) && c !== titleC);
@@ -1058,15 +1076,26 @@ async function plotSheet(text, label){
   const latC = pick(cols, ['lat', 'latitude', 'y']) || cols.find(c => /latitude|(^|[^a-z])lat([^a-z]|$)/i.test(c)), lngC = pick(cols, ['lng', 'lon', 'long', 'longitude', 'x']) || cols.find(c => /longitude|(^|[^a-z])(lng|lon)([^a-z]|$)/i.test(c));
   const placeC = pick(cols, ['location', 'place', 'city', 'address', 'geo', 'area', 'region', 'userlocation', 'country']);
   if (!(latC && lngC) && !placeC) { $('st-sheet').textContent = `No location column found. Columns: ${cols.join(', ')}`; return; }
+  const dateC = cols.find(c => /date|time|when|posted|reported/i.test(c));
+  const recentOnly = $('sheetRecent').checked && !!dateC;
+  const cutoff = Date.now() - 48 * 36e5;
+  let old = 0, undated = 0;
+  const keep = rows.filter(r => {
+    if (!recentOnly) return true;
+    const d = latestDate(r[dateC]);
+    if (!d) { undated++; return false; }
+    if (d.getTime() < cutoff) { old++; return false; }
+    return true;
+  });
   sheetLayer.clearLayers();
   let placed = 0, missed = 0, done = 0;
   const bounds = [];
-  for (const row of rows.slice(0, 1000)) {
+  for (const row of keep.slice(0, 1000)) {
     let p = null;
     if (latC && lngC && isFinite(parseFloat(row[latC])) && isFinite(parseFloat(row[lngC]))) p = [parseFloat(row[latC]), parseFloat(row[lngC])];
     else if (placeC && row[placeC] && String(row[placeC]).trim()) p = await geocodePlace(String(row[placeC]).trim());
     done++;
-    if (done % 20 === 0) $('st-sheet').textContent = `Placing rows… ${done} of ${Math.min(rows.length, 1000)}`;
+    if (done % 20 === 0) $('st-sheet').textContent = `Placing rows… ${done} of ${Math.min(keep.length, 1000)}`;
     if (!p) { missed++; continue; }
     // rows at the same place get spread slightly so each stays tappable
     const jitter = () => (Math.random() - 0.5) * 0.004;
@@ -1074,7 +1103,7 @@ async function plotSheet(text, label){
     L.marker(ll, {icon:sheetIcon, zIndexOffset:500, riseOnHover:true, title:String(row[pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0]] || '').slice(0, 80)}).bindPopup(() => sheetPopup(row, cols), {maxWidth:300}).addTo(sheetLayer);
     bounds.push(ll); placed++;
   }
-  $('st-sheet').textContent = `${placed} of ${rows.length} rows on the map from ${label}` + (missed ? ` · ${missed} had no findable location` : '') + ` · ${hhmm(new Date())}`;
+  $('st-sheet').textContent = `${placed} of ${rows.length} rows on the map from ${label}` + (recentOnly ? ` · ${old} older than 48 h hidden` + (undated ? ` · ${undated} with no readable date hidden` : '') : (dateC ? '' : ' · no date column, showing all')) + (missed ? ` · ${missed} had no findable location` : '') + ` · ${hhmm(new Date())}`;
   if (bounds.length && !sheetLayer._fitted) { map.fitBounds(bounds, {maxZoom:12, padding:[30, 30]}); sheetLayer._fitted = true; }
 }
 async function loadSheetUrl(){
@@ -1089,6 +1118,8 @@ async function loadSheetUrl(){
   } catch(e) { $('st-sheet').textContent = 'Could not load the spreadsheet: ' + e.message; }
 }
 $('sheetUrl').value = store.get('sheetUrl', '');
+$('sheetRecent').checked = store.get('sheetRecent', true);
+$('sheetRecent').onchange = () => { store.set('sheetRecent', $('sheetRecent').checked); if (store.get('sheetUrl', '')) loadSheetUrl(); else $('st-sheet').textContent = 'Re-open your CSV file to apply'; };
 $('sheetForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('sheetUrl').value.trim();
