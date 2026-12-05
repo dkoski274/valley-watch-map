@@ -1043,13 +1043,13 @@ async function geocodePlace(q){
   return p;
 }
 function sheetPopup(row, cols){
-  const title = row[pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0]] || 'Row';
-  const lines = cols.filter(c => row[c] && String(row[c]).trim()).map(c => {
-    const v = String(row[c]).trim();
-    const val = /^https?:\/\/\S+$/.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a>` : esc(v.slice(0, 280));
-    return `<span class="note">${esc(c)}</span> ${val}`;
-  });
-  return `<div class="pp"><b>${esc(String(title).slice(0, 80))}</b>${lines.join('<br>')}</div>`;
+  const titleC = pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0];
+  const sumC = cols.find(c => /summary|incident|post|text|description|details/i.test(c) && c !== titleC);
+  const skip = new Set([titleC, sumC, ...cols.filter(c => /lat|lon|lng/i.test(c) && !/location/i.test(c))]);
+  const val = v => /^https?:\/\/\S+$/.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a>` : esc(v.slice(0, 280));
+  const lines = cols.filter(c => !skip.has(c) && row[c] && String(row[c]).trim()).map(c => `<span class="note">${esc(c)}</span> ${val(String(row[c]).trim())}`);
+  const summary = sumC && row[sumC] ? `<p style="margin:4px 0 6px">${esc(String(row[sumC]).trim().slice(0, 500))}</p>` : '';
+  return `<div class="pp sheetpop"><b>${esc(String(row[titleC] || 'Row').slice(0, 80))}</b>${summary}${lines.join('<br>')}</div>`;
 }
 async function plotSheet(text, label){
   const parsed = Papa.parse(text.trim(), {header:true, skipEmptyLines:true});
