@@ -144,6 +144,26 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     <h2>Live layers</h2>
 
     <div class="layer">
+      <span class="dot" style="background:#8c62aa"></span>
+      <span class="lname">Risk analysis<span class="status" id="st-risk">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-risk"><span></span></label>
+    </div>
+    <div class="sub" id="sub-risk" hidden>
+      <select id="riskMode" aria-label="Risk to show" style="width:100%">
+        <option value="both">Crime and natural hazards together</option>
+        <option value="crime">Crime only</option>
+        <option value="hazard">Natural hazards only</option>
+      </select>
+      <div id="riskKey"></div>
+      <div><h2 style="margin-top:4px">Highest-risk neighborhoods in view</h2><div class="hot" id="riskTop"></div></div>
+      <p class="note">Scores each census tract (a neighborhood of about 4,000 people) in view, 0 to 100.
+      <b>Crime</b>: reports inside the tract from your crime feeds over the Crime heat time window, weighted three to one toward crimes against people, per resident, ranked against the other tracts in view. Where there's no incident feed, it falls back to the FBI rate of the nearest police department against its state (shown paler: a city-wide estimate).
+      <b>Natural hazards</b>: FEMA's National Risk Index expected yearly losses from 18 hazards (floods, wildfire, earthquakes, winter storms and more), as a national percentile.
+      A dashed red outline means something is happening nearby now: a wildfire, a flooding river, unhealthy air or a strong earthquake.
+      Demographics such as race and income are deliberately left out. Scores describe places, not the people who live there.</p>
+    </div>
+
+    <div class="layer">
       <span class="dot" style="background:var(--crime)"></span>
       <span class="lname">Crime heat<span class="status" id="st-crime">Off</span></span>
       <label class="sw"><input type="checkbox" id="t-crime" checked><span></span></label>
@@ -1735,6 +1755,215 @@ map.on('moveend', () => { clearTimeout(hazMoveT); hazMoveT = setTimeout(() => {
   if ($('t-eq').checked) { const n = eqLayer.getLayers().filter(l => map.getBounds().contains(l.getLatLng())).length; $('st-eq').textContent = $('st-eq').textContent.replace(/· \d+ in view/, `· ${n} in view`); }
 }, 600); });
 
+/* ---------- risk analysis: crime (feeds or FBI) x natural hazards (FEMA NRI) by census tract, plus live conditions ---------- */
+map.createPane('risk'); map.getPane('risk').style.zIndex = 315;
+const NRI = 'https://services.arcgis.com/XG15cJAlne2vxtgt/arcgis/rest/services/National_Risk_Index_Census_Tracts/FeatureServer/0';
+const NRI_HAZ = {IFLD:'Inland flooding', CFLD:'Coastal flooding', WFIR:'Wildfire', ERQK:'Earthquake', WNTW:'Winter weather', ISTM:'Ice storm', CWAV:'Cold wave', HWAV:'Heat wave',
+  DRGT:'Drought', HAIL:'Hail', SWND:'Strong wind', TRND:'Tornado', HRCN:'Hurricane', LTNG:'Lightning', LNDS:'Landslide', AVLN:'Avalanche', TSUN:'Tsunami', VLCN:'Volcanic activity'};
+const RISK_ZOOM = 9;
+const riskLayer = L.layerGroup();
+const CRIME_W = {Person:3, Property:1, Society:1, Other:.5};
+// bivariate palette: rows = crime level (low..high), columns = hazard level (low..high)
+const BIV = [['#e8e8e8', '#ace4e4', '#5ac8c8'], ['#dfb0d6', '#a5add3', '#5698b9'], ['#be64ac', '#8c62aa', '#3b4994']];
+const SEQ = {crime:['#fde0ef', '#f1b6da', '#de77ae', '#c51b7d', '#8e0152'], hazard:['#e0f3f3', '#a6dcdc', '#5ac8c8', '#2a9a9a', '#155e63']};
+const tier = s => s == null ? null : s < 33.34 ? 0 : s < 66.67 ? 1 : 2;
+const RISK_WORD = ['Lower', 'Moderate', 'Higher'];
+let riskSeq = 0, riskTracts = [];
+
+function pip(pt, geom){
+  const [x, y] = pt;
+  const inRing = r => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const inPoly = p => inRing(p[0]) && !p.slice(1).some(inRing);
+  return geom.type === 'Polygon' ? inPoly(geom.coordinates) : geom.type === 'MultiPolygon' ? geom.coordinates.some(inPoly) : false;
+}
+function geomBox(geom){
+  let w = 180, s = 90, e = -180, n = -90;
+  const walk = c => { if (typeof c[0] === 'number') { if (c[0] < w) w = c[0]; if (c[0] > e) e = c[0]; if (c[1] < s) s = c[1]; if (c[1] > n) n = c[1]; } else c.forEach(walk); };
+  walk(geom.coordinates); return [w, s, e, n];
+}
+function geomCenter(geom){   // area-weighted centroid of the largest polygon, nudged inside if needed
+  const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+  let best = null, bestA = -1;
+  for (const p of polys) { const r = p[0]; let a = 0, cx = 0, cy = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const f = r[j][0] * r[i][1] - r[i][0] * r[j][1]; a += f; cx += (r[j][0] + r[i][0]) * f; cy += (r[j][1] + r[i][1]) * f; } if (Math.abs(a) > bestA) { bestA = Math.abs(a); best = a ? [cx / (3 * a), cy / (3 * a)] : r[0]; } }
+  return best;
+}
+const kmBetween = (a, b) => { const R = 6371, dLat = (b[0] - a[0]) * Math.PI / 180, dLng = (b[1] - a[1]) * Math.PI / 180; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const tractLabel = t => { const c = String(t.p.TRACT || t.p.TRACTFIPS.slice(-6)); const n = +c.slice(0, 4) + (c.slice(4) !== '00' ? '.' + c.slice(4) : ''); return `Tract ${n}${t.near ? ' near ' + t.near : ''}`; };
+
+async function riskQueryNri(){
+  const out = [], box = viewBox(0.05), tol = (360 / (256 * 2 ** map.getZoom())).toFixed(6);
+  const fields = ['TRACTFIPS', 'TRACT', 'COUNTY', 'STATEABBRV', 'POPULATION', 'AREA', 'EAL_SCORE', 'EAL_RATNG', 'NRI_VER', ...Object.keys(NRI_HAZ).flatMap(k => [k + '_EALS', k + '_EALR'])].join(',');
+  for (let offset = 0; offset < 6000; offset += 2000) {
+    const q = new URLSearchParams({where:'1=1', outSR:'4326', f:'geojson', outFields:fields, ...envParams(box), maxAllowableOffset:tol, geometryPrecision:'5', resultOffset:offset, resultRecordCount:2000});
+    const j = await (await fetchT(NRI + '/query?' + q, 30000)).json();
+    if (j.error) throw new Error(j.error.message || 'NRI query failed');
+    out.push(...(j.features || []));
+    if (!((j.properties && j.properties.exceededTransferLimit) || j.exceededTransferLimit)) break;
+  }
+  return out;
+}
+
+async function riskFbiAgencies(states){
+  try {
+    if (!fbiIdx) { const r = await fetchT(FBI_RAW + 'index.json' + fbiBust()); fbiIdx = await r.json(); fbiIdx.months.forEach((m, i) => fbiPos[m] = i); fbiEndI = fbiPos[fbiIdx.end] ?? fbiIdx.months.length - 1; }
+    await Promise.all(states.map(fbiLoadState));
+    return states.flatMap(st => fbiStates[st] || []);
+  } catch(e) { return []; }
+}
+function fbiRatio(a){
+  const v = fbiStats(a, 'v'), p = fbiStats(a, 'p');
+  if (v.months < 6 || !v.rate || !v.stRate || !p.rate || !p.stRate) return null;
+  return {ratio:(3 * v.rate + p.rate) / (3 * v.stRate + p.stRate), v, p};
+}
+
+async function riskLive(box){
+  const [w, s, e, n] = box, out = {fires:[], gauges:[], aq:[], quakes:[]};
+  await Promise.all([
+    agol(WFIGS + 'WFIGS_Incident_Locations_Current/FeatureServer/0', {where:"IncidentTypeCategory IN ('WF','CX') AND (PercentContained IS NULL OR PercentContained < 100)", ...envParams([w - .3, s - .3, e + .3, n + .3]), outFields:'IncidentName,IncidentSize,PercentContained'})
+      .then(f => out.fires = f.filter(x => x.geometry).map(x => ({ll:[x.geometry.coordinates[1], x.geometry.coordinates[0]], name:titleOff(x.properties.IncidentName || 'Fire'), acres:x.properties.IncidentSize, pc:x.properties.PercentContained}))).catch(() => {}),
+    fetchT(`${NWPS}?bbox.xmin=${(w - .1).toFixed(3)}&bbox.ymin=${(s - .1).toFixed(3)}&bbox.xmax=${(e + .1).toFixed(3)}&bbox.ymax=${(n + .1).toFixed(3)}&srid=EPSG_4326`).then(r => r.json())
+      .then(j => out.gauges = (j.gauges || []).filter(g => ['minor', 'moderate', 'major'].includes(((g.status || {}).observed || {}).floodCategory) || ['minor', 'moderate', 'major'].includes(((g.status || {}).forecast || {}).floodCategory))
+        .map(g => ({ll:[g.latitude, g.longitude], name:g.name, now:((g.status || {}).observed || {}).floodCategory, fc:((g.status || {}).forecast || {}).floodCategory}))).catch(() => {}),
+    agol(AIRNOW, {where:'OZONEPM_AQI >= 101', ...envParams([w - .3, s - .3, e + .3, n + .3]), outFields:'SiteName,OZONEPM_AQI'})
+      .then(f => out.aq = f.filter(x => x.geometry).map(x => ({ll:[x.geometry.coordinates[1], x.geometry.coordinates[0]], name:titleOff(x.properties.SiteName), aqi:x.properties.OZONEPM_AQI}))).catch(() => {}),
+    fetchT('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson').then(r => r.json())
+      .then(j => out.quakes = (j.features || []).filter(f => f.properties.mag >= 4).map(f => ({ll:[f.geometry.coordinates[1], f.geometry.coordinates[0]], mag:f.properties.mag, place:f.properties.place, time:f.properties.time}))).catch(() => {}),
+  ]);
+  return out;
+}
+function liveFor(c, live){
+  const f = [];
+  for (const x of live.fires) { const d = kmBetween(c, x.ll); if (d < 24) f.push(`Wildfire: ${x.name}, ${Math.round(d / 1.609)} mi away${x.acres ? ', ' + Math.round(x.acres).toLocaleString() + ' acres' : ''}${x.pc != null ? ', ' + x.pc + '% contained' : ''}`); }
+  for (const x of live.gauges) { const d = kmBetween(c, x.ll); if (d < 8) f.push(`River: ${x.name} ${['minor', 'moderate', 'major'].includes(x.now) ? 'in ' + x.now + ' flood now' : 'forecast to reach ' + x.fc + ' flood'} (${Math.round(d / 1.609 * 10) / 10} mi)`); }
+  const aq = live.aq.map(x => [kmBetween(c, x.ll), x]).filter(([d]) => d < 24).sort((a, b) => a[0] - b[0])[0];
+  if (aq) f.push(`Air: AQI ${aq[1].aqi} at ${aq[1].name}, ${Math.round(aq[0] / 1.609)} mi away (${aqiBand(aq[1].aqi)[2].toLowerCase()})`);
+  for (const x of live.quakes) { const d = kmBetween(c, x.ll); if (d < 80) f.push(`Earthquake: M${x.mag.toFixed(1)} ${Math.round(d / 1.609)} mi away, ${agoText(x.time)}`); }
+  return f;
+}
+
+function riskPopup(t){
+  const days = +$('crimeDays').value;
+  const H = (k, v) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`;
+  let crime = '';
+  if (t.crimeSrc === 'feed') {
+    const types = Object.entries(t.byType).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k === 'Person' ? 'against people' : k.toLowerCase()}`).join(', ');
+    const groups = Object.entries(t.groups).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} (${v})`).join(', ');
+    crime = H('Crime score', `${Math.round(t.crime)} · ${RISK_WORD[tier(t.crime)].toLowerCase()} than most tracts in view`)
+      + H(`Reports, last ${days} days`, `${t.count.toLocaleString()}${types ? ' · ' + types : ''}`)
+      + H('Per 1,000 residents a year', `${t.rate.toFixed(0)} (weighted)`) + (groups ? H('Most common', groups) : '') + H('Source', t.sources.join(', ') + ' incident data');
+  } else if (t.crimeSrc === 'fbi') {
+    crime = H('Crime score', `${Math.round(t.crime)} · city-wide estimate`)
+      + H('Based on', `${t.agency.name}: ${Math.round(t.fbi.v.rate).toLocaleString()} violent and ${Math.round(t.fbi.p.rate).toLocaleString()} property crimes per 100,000, vs ${t.agency.state} ${Math.round(t.fbi.v.stRate).toLocaleString()} and ${Math.round(t.fbi.p.stRate).toLocaleString()}`)
+      + H('Note', 'No incident feed covers this tract, so this is the whole department’s rate, not this neighborhood’s');
+  } else crime = H('Crime score', 'No data: no incident feed or FBI report for this area');
+  const hz = Object.keys(NRI_HAZ).map(k => [k, t.p[k + '_EALS'], t.p[k + '_EALR']]).filter(([, s, r]) => s > 0 && r && !/No Expected|Insufficient|Not Applicable/i.test(r)).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const hazard = (t.hazard != null ? H('Hazard score', `${Math.round(t.hazard)} · ${t.p.EAL_RATNG || ''} expected losses (national percentile)`) : H('Hazard score', 'Not rated'))
+    + (hz.length ? H('Biggest hazards', hz.map(([k, , r]) => `${NRI_HAZ[k]} (${r.toLowerCase()})`).join(', ')) : '');
+  const live = t.live && t.live.length ? `<p class="note" style="color:#c92a2a"><b>Happening nearby now</b><br>${t.live.map(esc).join('<br>')}</p>` : '<p class="note">Nothing active nearby now: no wildfires, flooding rivers, unhealthy air or strong recent earthquakes.</p>';
+  return `<div class="pp ctrypop"><b>${esc(tractLabel(t))}</b><span class="note">${esc(t.p.COUNTY || '')} County, ${esc(t.p.STATEABBRV || '')} · ${Number(t.p.POPULATION || 0).toLocaleString()} residents · ${(+t.p.AREA || 0).toFixed(1)} sq mi</span>
+    <table><tr><th colspan="2" class="cenhd">Crime</th></tr>${crime}<tr><th colspan="2" class="cenhd">Natural hazards</th></tr>${hazard}</table>${live}
+    <a href="https://hazards.fema.gov/nri/map" target="_blank" rel="noopener">FEMA National Risk Index (${esc(t.p.NRI_VER || '')})</a></div>`;
+}
+
+function riskColor(t, mode){
+  const c = tier(t.crime), h = tier(t.hazard);
+  if (mode === 'crime') return t.crime == null ? null : SEQ.crime[Math.min(4, Math.floor(t.crime / 20))];
+  if (mode === 'hazard') return t.hazard == null ? null : SEQ.hazard[Math.min(4, Math.floor(t.hazard / 20))];
+  return c == null || h == null ? (c == null ? (h == null ? null : BIV[0][h]) : BIV[c][0]) : BIV[c][h];
+}
+function riskKey(mode){
+  const el = $('riskKey'); el.textContent = '';
+  if (mode === 'both') {
+    el.innerHTML = `<div style="display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mute)">
+      <div style="display:grid;grid-template-columns:repeat(3,18px);grid-template-rows:repeat(3,18px);gap:1px;transform:rotate(-45deg);margin:10px">${[2, 1, 0].map(c => [0, 1, 2].map(h => `<i style="background:${BIV[c][h]}"></i>`).join('')).join('')}</div>
+      <div>Pink: more crime<br>Teal: more natural hazard<br>Deep purple: both higher<br>Light gray: both lower</div></div>`;
+  } else {
+    const k = document.createElement('div'); k.className = 'cenkey';
+    legendRows(k, SEQ[mode].map((c, i) => [c, `${i * 20} to ${i * 20 + 20}${i === 4 ? ' (highest)' : i === 0 ? ' (lowest)' : ''}`]));
+    el.append(k);
+  }
+  const extra = document.createElement('div'); extra.className = 'cenkey'; extra.style.marginTop = '6px';
+  legendRows(extra, [['rgba(222,119,174,.4)', 'Paler fill: crime is a city-wide estimate'], ['#fff', 'Dashed red outline: active hazard nearby now']]);
+  extra.lastChild.querySelector('i').style.border = '2px dashed #e03131';
+  el.append(extra);
+}
+function riskDraw(){
+  riskLayer.clearLayers();
+  const mode = $('riskMode').value;
+  riskKey(mode);
+  for (const t of riskTracts) {
+    const col = riskColor(t, mode), est = t.crimeSrc === 'fbi' && mode !== 'hazard', hot = t.live && t.live.length;
+    const style = {color: hot ? '#e03131' : '#ffffff', weight: hot ? 2.2 : .7, dashArray: hot ? '5 4' : null, opacity:.9, fillColor: col || '#adb5bd', fillOpacity: col ? (est ? .38 : .62) : .12};
+    const g = L.geoJSON(t.f, {pane:'risk', style});
+    g.eachLayer(l => {
+      const tip = `${tractLabel(t)} · crime ${t.crime == null ? '–' : Math.round(t.crime) + (t.crimeSrc === 'fbi' ? ' (est.)' : '')} · hazards ${t.hazard == null ? '–' : Math.round(t.hazard)}${hot ? ' · ⚠ active nearby' : ''}`;
+      l.bindTooltip(tip, {sticky:true}).bindPopup(() => riskPopup(t), {maxWidth:340});
+      l.on('mouseover', () => l.setStyle({weight:3})).on('mouseout', () => l.setStyle({weight:style.weight}));
+    });
+    g.addTo(riskLayer);
+  }
+  // ranked list
+  const score = t => mode === 'crime' ? t.crime : mode === 'hazard' ? t.hazard : (t.crime == null || t.hazard == null ? null : (t.crime + t.hazard) / 2);
+  const top = riskTracts.filter(t => score(t) != null && map.getBounds().contains(L.latLng(t.c[1], t.c[0]))).sort((a, b) => score(b) - score(a) || (b.live.length - a.live.length)).slice(0, 6);
+  $('riskTop').innerHTML = top.map(t => `<button data-ll="${t.c[1]},${t.c[0]}"><i style="width:${Math.round(score(t))}%"></i><b>${esc(tractLabel(t))}${t.live.length ? ' ⚠' : ''}</b><em>${Math.round(score(t))}</em></button>`).join('') || '<p class="note">No scored neighborhoods in view.</p>';
+}
+async function loadRisk(){
+  if (!$('t-risk').checked) return;
+  const my = ++riskSeq;
+  if (map.getZoom() < RISK_ZOOM) { riskLayer.clearLayers(); riskTracts = []; $('riskTop').innerHTML = ''; $('st-risk').textContent = 'Zoom in to a city or county to score its neighborhoods'; return; }
+  const box = viewBox(0.05);
+  if (!(box[3] > 17 && box[1] < 72 && box[0] < -64)) { riskLayer.clearLayers(); $('st-risk').textContent = 'US only'; return; }
+  $('st-risk').textContent = 'Scoring neighborhoods in view…';
+  try {
+    const days = +$('crimeDays').value;
+    const srcs = sourcesInView();
+    const [feats, live] = await Promise.all([riskQueryNri(), riskLive(box), ...srcs.map(s => loadSource(s, days, false))]);
+    if (my !== riskSeq) return;
+    const states = [...new Set(feats.map(f => f.properties.STATEABBRV).filter(Boolean))];
+    const agencies = await riskFbiAgencies(states);
+    if (my !== riskSeq) return;
+    // tracts with a grid index for point lookup
+    const tracts = feats.filter(f => f.geometry).map(f => ({f, p:f.properties, box:geomBox(f.geometry), c:geomCenter(f.geometry), count:0, w:0, byType:{}, groups:{}, srcs:new Set()}));
+    const G = .05, grid = new Map();
+    tracts.forEach((t, i) => { for (let x = Math.floor(t.box[0] / G); x <= Math.floor(t.box[2] / G); x++) for (let y = Math.floor(t.box[1] / G); y <= Math.floor(t.box[3] / G); y++) { const k = x + ',' + y; (grid.get(k) || grid.set(k, []).get(k)).push(i); } });
+    const rows = srcs.flatMap(s => crimeData[s.id] && crimeData[s.id].days === days ? crimeData[s.id].rows.map(r => [r, s.name]) : []);
+    for (const [r, src] of rows) {
+      const cand = grid.get(Math.floor(r.lng / G) + ',' + Math.floor(r.lat / G)); if (!cand) continue;
+      for (const i of cand) { const t = tracts[i]; if (r.lng < t.box[0] || r.lng > t.box[2] || r.lat < t.box[1] || r.lat > t.box[3] || !pip([r.lng, r.lat], t.f.geometry)) continue;
+        t.count++; t.w += CRIME_W[r.type] ?? .5; t.byType[r.type] = (t.byType[r.type] || 0) + 1; if (r.group) t.groups[titleCase(r.group)] = (t.groups[titleCase(r.group)] || 0) + 1; t.srcs.add(src); break; }
+    }
+    // crime: incident feeds where present (ranked within view), else FBI department rate vs state
+    const covered = tracts.filter(t => t.count > 0);
+    for (const t of covered) { t.rate = t.w * 365 / days / Math.max(+t.p.POPULATION || 0, 1500) * 1000; t.crimeSrc = 'feed'; t.sources = [...t.srcs]; }
+    const sorted = covered.map(t => t.rate).sort((a, b) => a - b);
+    for (const t of covered) { let lo = 0, hi = sorted.length; while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m] < t.rate) lo = m + 1; else hi = m; } t.crime = sorted.length > 1 ? lo / (sorted.length - 1) * 100 : 50; }
+    const cities = agencies.filter(a => a.type === 'City'), counties = agencies.filter(a => a.type === 'County');
+    for (const t of tracts) {
+      const ll = [t.c[1], t.c[0]];
+      const near = cities.map(a => [kmBetween(ll, [a.lat, a.lng]), a]).sort((a, b) => a[0] - b[0])[0];
+      if (near && near[0] < 15) t.near = near[1].name.replace(/\s+(Police Department|Police Dept\.?|Police|Department of Public Safety|Public Safety)$/i, '');
+      if (t.crimeSrc) continue;
+      let ag = near && near[0] < 6 ? near[1] : null;
+      if (!ag) ag = counties.find(a => a.state === t.p.STATEABBRV && a.county.toLowerCase().split(',')[0].trim() === String(t.p.COUNTY || '').toLowerCase());
+      const fr = ag && fbiRatio(ag);
+      if (fr) { t.crimeSrc = 'fbi'; t.agency = ag; t.fbi = fr; t.crime = Math.max(0, Math.min(100, 50 + 35 * Math.log2(fr.ratio))); }
+      else t.crime = null;
+    }
+    for (const t of tracts) { t.hazard = t.p.EAL_SCORE != null && t.p.EAL_SCORE >= 0 ? +t.p.EAL_SCORE : null; t.live = liveFor([t.c[1], t.c[0]], live); }
+    riskTracts = tracts;
+    riskDraw();
+    const hot = tracts.filter(t => t.live.length).length, est = tracts.filter(t => t.crimeSrc === 'fbi').length;
+    $('st-risk').textContent = `${tracts.length} neighborhoods scored` + (covered.length ? ` · crime from incident reports in ${covered.length}` : '') + (est ? `, city-wide estimates in ${est}` : '') + (hot ? ` · ⚠ ${hot} with active hazards nearby` : '') + ` · ${hhmm(new Date())}`;
+  } catch(e) { if (my === riskSeq) $('st-risk').textContent = 'Could not score this area · ' + e.message; }
+}
+$('riskTop').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), Math.max(map.getZoom(), 13)); });
+$('t-risk').addEventListener('change', () => hazToggle('risk', $('t-risk').checked, () => every('risk', loadRisk, 15 * 6e4), [riskLayer], 'risk'));
+$('riskMode').value = store.get('riskMode', 'both');
+$('riskMode').onchange = () => { store.set('riskMode', $('riskMode').value); riskDraw(); };
+$('crimeDays').addEventListener('change', () => { if ($('t-risk').checked) loadRisk(); });
+let riskMoveT;
+map.on('moveend', () => { clearTimeout(riskMoveT); riskMoveT = setTimeout(() => { if ($('t-risk').checked) loadRisk(); }, 700); });
+
 /* ---------- layer switching + refresh loops ---------- */
 const timers = {};
 function every(name, fn, ms){ clearInterval(timers[name]); fn(); timers[name] = setInterval(() => { if (!document.hidden) fn(); }, ms); }
@@ -1767,7 +1996,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
-for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
+for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
 if (store.get('on-fbi', false)) { $('t-fbi').checked = true; $('sub-fbi').hidden = false; fbiLayer.addTo(map); loadFbi(); }
 if (store.get('on-cen', false)) { $('t-cen').checked = true; $('sub-cen').hidden = false; cenLayer.addTo(map); loadCensus(); }
 if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }
