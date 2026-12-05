@@ -24,6 +24,8 @@ body{font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;color:var(--ink);backg
 @media(min-width:760px){.panel{top:12px;left:12px;bottom:12px;width:340px;border-radius:12px}}
 @media(max-width:759px){.panel{left:0;right:0;bottom:0;height:var(--sheet-h,45%);border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom,0);transition:height .25s ease;will-change:height}.panel.dragging{transition:none}.panel .body{flex:1;min-height:0}.grab,.panel .head{touch-action:none;cursor:grab}.leaflet-bottom.leaflet-right{bottom:calc(var(--sheet-px,0px) + 4px)}}
 .head{display:flex;align-items:center;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--line);cursor:default}
+.collapse{display:none}
+@media(min-width:760px){.collapse{display:grid;place-items:center;width:32px;height:32px;min-height:0;padding:0;border-radius:8px;flex:none}.collapse svg{transition:transform .2s}.panel.collapsed{bottom:auto}.panel.collapsed .body{display:none}.panel.collapsed .head{border-bottom:0}.panel.collapsed .collapse svg{transform:rotate(180deg)}}
 .head h1{font-size:19px;margin:0;font-weight:700;letter-spacing:-.01em;flex:1}
 .wxnow{font-size:13px;color:var(--mute);white-space:nowrap}
 .body{overflow-y:auto;padding:6px 14px 14px}
@@ -94,7 +96,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 
 <aside class="panel" id="panel">
   <button class="grab" id="grab" aria-label="Expand or collapse panel"></button>
-  <div class="head"><h1>Valley Watch</h1><span class="wxnow" id="wxnow">Loading weather…</span></div>
+  <div class="head"><h1>Valley Watch</h1><span class="wxnow" id="wxnow">Loading weather…</span><button class="collapse" id="collapse" type="button" aria-label="Hide layers" aria-expanded="true" title="Hide layers"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
   <div class="body">
     <h2>Base map</h2>
     <select id="baseMap" aria-label="Base map" style="width:100%"><option value="streets">Streets</option><option value="dark">Streets (dark)</option><option value="topo">Topographic</option><option value="hybrid">Satellite with roads</option><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select>
@@ -748,6 +750,13 @@ $('locate').onclick = () => {
   navigator.geolocation.getCurrentPosition(p => { map.flyTo([p.coords.latitude, p.coords.longitude], 14); L.circleMarker([p.coords.latitude, p.coords.longitude], {radius:7, color:'#fff', weight:3, fillColor:'#2b9bf0', fillOpacity:1}).addTo(map); }, () => toast('Location permission denied'));
 };
 $('goto').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (!b) return; const [la, lo, z] = b.dataset.jump.split(',').map(Number); map.flyTo([la, lo], z); });
+/* desktop: collapse the panel to its title bar */
+{
+  const panel = $('panel'), btn = $('collapse');
+  const set = c => { panel.classList.toggle('collapsed', c); btn.setAttribute('aria-expanded', String(!c)); btn.title = c ? 'Show layers' : 'Hide layers'; btn.setAttribute('aria-label', btn.title); store.set('deskCollapsed', c); };
+  btn.addEventListener('click', () => set(!panel.classList.contains('collapsed')));
+  if (store.get('deskCollapsed', false)) set(true);
+}
 /* mobile bottom sheet: drag the handle or title bar down to shrink, up to grow */
 {
   const panel = $('panel'), mq = matchMedia('(max-width:759px)');
