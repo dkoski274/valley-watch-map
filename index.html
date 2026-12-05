@@ -758,6 +758,16 @@ async function drawCountries(){
     const byNum = {};
     for (const c of Object.values(data.countries)) if (c.ccn3) byNum[String(c.ccn3).padStart(3, '0')] = c;
     const geo = topojson.feature(topo, topo.objects.countries);
+    // Countries that cross the 180° line (Russia, Fiji, the Aleutians) come split at ±180; drawn as-is
+    // Leaflet joins the halves with a line across the whole map. Keep each ring continuous instead.
+    const unwrap = ring => { for (let i = 1; i < ring.length; i++) { while (ring[i][0] - ring[i - 1][0] > 180) ring[i][0] -= 360; while (ring[i][0] - ring[i - 1][0] < -180) ring[i][0] += 360; } };
+    geo.features = geo.features.filter(f => f.id !== '010' && f.geometry);   // Antarctica: no advisory, and it wraps the pole
+    for (const f of geo.features) {
+      const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+      for (const poly of polys) for (const ring of poly) unwrap(ring);
+      // pieces that ended up entirely past 180° (e.g. Russia's far east) move back next to the rest of the country
+      if (f.geometry.type === 'MultiPolygon') for (const poly of polys) { const minX = Math.min(...poly[0].map(p => p[0])); if (minX >= 180) for (const ring of poly) for (const p of ring) p[0] -= 360; }
+    }
     ctryLayer.clearLayers();
     let counts = {1:0, 2:0, 3:0, 4:0};
     L.geoJSON(geo, {
