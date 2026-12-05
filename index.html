@@ -85,6 +85,11 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .sorpop .note{display:block;color:#5d6672;font-size:12px}
 .plabel{background:rgba(20,20,20,.72);color:#ffe866;border:0;box-shadow:none;font:600 11px/1.2 "Hanken Grotesk",sans-serif;padding:1px 4px;border-radius:3px;white-space:nowrap;pointer-events:none}
 .plabel::before{display:none}
+.boat svg{display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
+.boat b{position:absolute;left:18px;top:1px;font:600 11px "Hanken Grotesk",sans-serif;color:#063;background:rgba(255,255,255,.85);padding:0 3px;border-radius:3px;white-space:nowrap}
+.boatkey{gap:6px 12px;font-size:12.5px;color:var(--mute)}
+.boatkey span{display:inline-flex;align-items:center;gap:5px}
+.boatkey i{width:9px;height:9px;border-radius:50%}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -131,6 +136,17 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <button type="submit">Save</button>
       </form>
       <p class="note">Flight-data services block web pages from reading them directly, so aircraft need your own free relay. <a href="https://github.com/dkoski274/valley-watch-map/blob/main/RELAY.md" target="_blank" rel="noopener">5-minute setup</a> · <a id="airLink" href="https://globe.adsb.lol/" target="_blank" rel="noopener">Open live flight map here</a></p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#0e9f9a"></span>
+      <span class="lname">Boats<span class="status" id="st-boat">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-boat"><span></span></label>
+    </div>
+    <div class="sub" id="sub-boat" hidden>
+      <div class="row boatkey"><span><i style="background:#e8590c"></i>Cargo</span><span><i style="background:#c92a2a"></i>Tanker</span><span><i style="background:#1971c2"></i>Passenger/ferry</span><span><i style="background:#2b8a3e"></i>Fishing</span><span><i style="background:#7048e8"></i>Tug/service</span><span><i style="background:#d6336c"></i>Pleasure/sail</span><span><i style="background:#868e96"></i>Other</span></div>
+      <label class="row"><input type="checkbox" id="boatMoving"> Only boats under way</label>
+      <p class="note">Live AIS positions from <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a> (AISHub, aisstream.io and volunteer receivers; volunteer data © Open Waters AIS volunteer database, ODbL). Coverage is near shore, within radio range of receivers; boats far offshore may not appear.</p>
     </div>
 
     <div class="layer">
@@ -498,6 +514,87 @@ async function loadAir(){
   $('st-air').textContent = `${seen.size} in view · updated ${hhmm(new Date())}`;
 }
 
+/* ---------- boats (AIS via Open Waters, live) ---------- */
+const boatLayer = L.layerGroup();
+const boats = new Map();
+const BOAT_CATS = [
+  [t => t >= 70 && t <= 79, 'Cargo', '#e8590c'],
+  [t => t >= 80 && t <= 89, 'Tanker', '#c92a2a'],
+  [t => t >= 60 && t <= 69, 'Passenger / ferry', '#1971c2'],
+  [t => t === 30, 'Fishing', '#2b8a3e'],
+  [t => [31, 32, 33, 34, 50, 51, 52, 53, 54, 55, 58].includes(t), 'Tug / service', '#7048e8'],
+  [t => t === 36 || t === 37, 'Pleasure / sailing', '#d6336c'],
+  [t => t === 35, 'Military', '#495057'],
+  [t => t >= 40 && t <= 49, 'High-speed craft', '#1098ad'],
+];
+const boatCat = t => { t = +t; for (const [f, n, c] of BOAT_CATS) if (f(t)) return [n, c]; return ['Other / unknown', '#868e96']; };
+const boatIcon = (p, label) => {
+  const [, col] = boatCat(p.type);
+  const moving = (p.sog || 0) >= 0.5;
+  const dir = p.heading != null && p.heading < 360 ? p.heading : (p.cog != null ? p.cog : null);
+  const shape = moving || dir != null
+    ? `<path d="M8 1 L13 13 L8 10.5 L3 13 Z" fill="${col}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>`
+    : `<circle cx="8" cy="8" r="4.2" fill="${col}" stroke="#fff" stroke-width="1.4"/>`;
+  const rot = (moving || dir != null) && dir != null ? dir : 0;
+  return L.divIcon({className:'boat', iconSize:[16,16], iconAnchor:[8,8], popupAnchor:[0,-8],
+    html:`<svg width="16" height="16" viewBox="0 0 16 16" style="transform:rotate(${rot}deg);opacity:${moving ? 1 : .75}">${shape}</svg>${label ? `<b>${esc(label)}</b>` : ''}`});
+};
+const ago = iso => { const s = (Date.now() - Date.parse(iso)) / 1000; return !isFinite(s) ? '' : s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
+function boatPopup(p){
+  const [cat] = boatCat(p.type);
+  const name = (p.name || '').trim() || `MMSI ${p.mmsi}`;
+  const bits = [cat, p.flag ? `Flag ${p.flag}` : '', p.length ? `${p.length} m long` : ''].filter(Boolean).join(' · ');
+  const nav = (p.sog || 0) >= 0.5 ? `${(+p.sog).toFixed(1)} kn heading ${Math.round(p.cog ?? p.heading ?? 0)}°` : 'Stopped or moored';
+  return `<div class="pp"><b>${esc(titleOff(name))}</b>${esc(bits)}<br>${esc(nav)}<br><span class="note">Last heard ${esc(ago(p.seen))} · MMSI ${esc(p.mmsi)}</span><br><a href="https://www.marinetraffic.com/en/ais/details/ships/mmsi:${encodeURIComponent(p.mmsi)}" target="_blank" rel="noopener">More on MarineTraffic</a></div>`;
+}
+let boatAttr = '';
+async function loadBoats(){
+  if (!$('t-boat').checked) return;
+  if (map.getZoom() < 7) { boatLayer.clearLayers(); boats.clear(); $('st-boat').textContent = 'Zoom in to see boats'; return; }
+  let b = map.getBounds().pad(0.1);
+  let s = b.getSouth(), w = b.getWest(), n = b.getNorth(), e = b.getEast();
+  const c = map.getCenter();
+  // the free feed allows up to 100 square degrees per request
+  const area = (n - s) * (e - w);
+  if (area > 98) { const k = Math.sqrt(98 / area); const hh = (n - s) * k / 2, hw = (e - w) * k / 2; s = c.lat - hh; n = c.lat + hh; w = c.lng - hw; e = c.lng + hw; }
+  try {
+    const r = await fetch(`https://ais.openwaters.io/v1/vessels?bbox=${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const onlyMoving = $('boatMoving').checked;
+    const labels = map.getZoom() >= 12;
+    const seen = new Set();
+    for (const f of j.features || []) {
+      const p = f.properties || {};
+      if (p.kind && p.kind !== 'vessel') continue;
+      if (onlyMoving && (p.sog || 0) < 0.5) continue;
+      const [lng, lat] = f.geometry.coordinates;
+      const id = String(p.mmsi);
+      seen.add(id);
+      const label = labels ? titleOff((p.name || '').trim()) : '';
+      let m = boats.get(id);
+      if (!m) { m = L.marker([lat, lng], {icon:boatIcon(p, label)}).bindPopup(() => boatPopup(m._p), {maxWidth:260}).addTo(boatLayer); boats.set(id, m); }
+      else { m.setLatLng([lat, lng]); m.setIcon(boatIcon(p, label)); }
+      m._p = p;
+    }
+    for (const [id, m] of boats) if (!seen.has(id)) { boatLayer.removeLayer(m); boats.delete(id); }
+    const under = [...boats.values()].filter(m => (m._p.sog || 0) >= 0.5).length;
+    const attr = Object.values(j.attribution || {}).join('; ');
+    if (attr && attr !== boatAttr) { if (boatAttr) map.attributionControl.removeAttribution(boatAttr); map.attributionControl.addAttribution(attr); boatAttr = attr; }
+    $('st-boat').textContent = boats.size ? `${boats.size.toLocaleString()} in view · ${under} under way · updated ${hhmm(new Date())}${j.truncated ? ' · zoom in for all' : ''}` : `No boats in view · updated ${hhmm(new Date())}`;
+  } catch(e) { $('st-boat').textContent = 'Boat feed unreachable, retrying · ' + e.message; }
+}
+$('t-boat').addEventListener('change', () => {
+  const on = $('t-boat').checked;
+  $('sub-boat').hidden = !on;
+  store.set('on-boat', on);
+  if (on) { boatLayer.addTo(map); every('boat', loadBoats, 30e3); }
+  else { stop('boat'); map.removeLayer(boatLayer); boatLayer.clearLayers(); boats.clear(); if (boatAttr) { map.attributionControl.removeAttribution(boatAttr); boatAttr = ''; } $('st-boat').textContent = 'Off'; }
+});
+$('boatMoving').onchange = () => { boatLayer.clearLayers(); boats.clear(); loadBoats(); };
+let boatMoveT;
+map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBoats, 600); });
+
 /* ---------- registered sex offenders (Idaho State Police, live, nothing stored) ---------- */
 const sorLayer = L.layerGroup();
 const IDAHO = L.latLngBounds([41.99, -117.25], [49.0, -111.04]);
@@ -694,6 +791,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
+if (store.get('on-boat', true)) { $('t-boat').checked = true; $('sub-boat').hidden = false; boatLayer.addTo(map); every('boat', loadBoats, 30e3); }
 if (!$('t-wx').checked) loadWx();
 let moveT;
 map.on('moveend', () => { clearTimeout(moveT); moveT = setTimeout(() => { if ($('t-air').checked) loadAir(); }, 400); });
