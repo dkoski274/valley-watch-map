@@ -112,6 +112,9 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .search li span{font-size:13px;color:var(--mute)}
 .search li.on,.search li:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .hitpin{width:22px;height:22px;margin:4px;border-radius:50%;background:#111418;border:4px solid #ffd43b;box-shadow:0 0 0 3px rgba(17,20,24,.35),0 2px 8px rgba(0,0,0,.5)}
+.cenkey{display:grid;gap:3px;font-size:12.5px;color:var(--mute)}
+.cenkey span{display:flex;align-items:center;gap:8px}
+.cenkey i{width:22px;height:12px;border-radius:2px;flex:none}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(66px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -177,6 +180,29 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label class="row"><input type="checkbox" id="boatMoving"> Only boats under way</label>
       <label class="row"><input type="checkbox" id="boatMil"> Only military and law enforcement vessels</label>
       <p class="note">Live AIS positions from <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a> (AISHub, aisstream.io and volunteer receivers; volunteer data © Open Waters AIS volunteer database, ODbL). Coverage is near shore, within radio range of receivers; boats far offshore may not appear.</p>
+    </div>
+
+    <div class="layer">
+      <span class="dot" style="background:#1971c2"></span>
+      <span class="lname">US Census<span class="status" id="st-cen">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-cen"><span></span></label>
+    </div>
+    <div class="sub" id="sub-cen" hidden>
+      <select id="cenMetric" aria-label="Census measure" style="width:100%">
+        <option value="income">Median household income</option>
+        <option value="homeval">Median home value</option>
+        <option value="rent">Median rent</option>
+        <option value="density">Population density</option>
+        <option value="age">Median age</option>
+        <option value="own">Homeownership rate</option>
+        <option value="vacant">Vacant housing</option>
+        <option value="kids">Under 18</option>
+        <option value="seniors">65 and older</option>
+        <option value="hisp">Hispanic or Latino</option>
+        <option value="fb">Foreign-born</option>
+      </select>
+      <div class="cenkey" id="cenKey"></div>
+      <p class="note">American Community Survey 5-year estimates from the U.S. Census Bureau, via Esri Living Atlas. States when zoomed out, counties in between, census tracts (neighborhoods of about 4,000 people) up close. Colors compare the areas in view. Tap an area for its full profile. Small areas have wide margins of error.</p>
     </div>
 
     <div class="layer">
@@ -742,6 +768,144 @@ $('airMil').onchange = () => { airLayer.clearLayers(); planes.clear(); loadAir()
 let boatMoveT;
 map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBoats, 600); });
 
+/* ---------- US Census (ACS 5-year via Esri Living Atlas) ---------- */
+map.createPane('census'); map.getPane('census').style.zIndex = 310;
+const cenLayer = L.layerGroup();
+const CEN = 'https://P3ePLMYs2RVChkJx.svcs.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/';
+const CEN_BASICS = CEN + 'ACS_Population_and_Housing_Basics_View_Boundaries/FeatureServer/';
+const US_BOX = L.latLngBounds([17.5, -180], [71.5, -64]);
+const SQM_PER_SQMI = 2589988.11;
+const usd = n => n == null ? '' : '$' + Math.round(n).toLocaleString();
+const pct = n => n == null ? '' : (+n).toFixed(1) + '%';
+const CEN_METRICS = {
+  income:  {label:'Median household income', get:a => a.B19049_001E, fmt:usd},
+  homeval: {label:'Median home value', get:a => a.B25077_001E, fmt:usd},
+  rent:    {label:'Median rent', get:a => a.B25058_001E, fmt:n => usd(n) + '/mo'},
+  density: {label:'People per sq mi', get:a => a.ALAND > 0 && a.B01001_001E != null ? a.B01001_001E / (a.ALAND / SQM_PER_SQMI) : null, fmt:n => n == null ? '' : Math.round(n).toLocaleString()},
+  age:     {label:'Median age', get:a => a.B01002_001E, fmt:n => n == null ? '' : (+n).toFixed(1)},
+  own:     {label:'Homeownership rate', get:a => a.B25003_calc_pctOwnE, fmt:pct},
+  vacant:  {label:'Vacant housing', get:a => a.B25002_001E > 0 && a.B25002_003E != null ? 100 * a.B25002_003E / a.B25002_001E : null, fmt:pct},
+  kids:    {label:'Under 18', get:a => a.B01001_calc_pctLT18E, fmt:pct},
+  seniors: {label:'65 and older', get:a => a.B01001_calc_pctGE65E, fmt:pct},
+  hisp:    {label:'Hispanic or Latino', get:a => a.B03002_calc_pctHispLatE, fmt:pct},
+  fb:      {label:'Foreign-born', get:a => a.B05003_calc_pctFBE, fmt:pct},
+};
+const CEN_FIELDS = 'GEOID,NAME,State,County,ALAND,B01001_001E,B01002_001E,B01001_calc_pctLT18E,B01001_calc_pctGE65E,B03002_calc_pctHispLatE,B05003_calc_pctFBE,B19049_001E,B25002_001E,B25002_003E,B25003_calc_pctOwnE,B25058_001E,B25077_001E';
+const CEN_COLORS = ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c'];
+let cenSeq = 0, cenFeatures = [], cenLevel = -1, cenVintage = '';
+function cenLevelFor(z){ return z < 5 ? 0 : z < 9 ? 1 : 2; }
+async function cenQuery(level, bounds, z){
+  const tol = 360 / (256 * 2 ** z);   // about one pixel: plenty of detail, far less data
+  const out = [];
+  for (let offset = 0; offset < 4000; offset += 1000) {
+    const q = new URLSearchParams({where:'1=1', outFields:CEN_FIELDS, returnGeometry:'true', outSR:'4326', f:'geojson', maxAllowableOffset:tol.toFixed(6), geometryPrecision:'5', resultOffset:offset, resultRecordCount:1000});
+    if (level > 0) { q.set('geometry', [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].map(v => v.toFixed(5)).join(',')); q.set('geometryType', 'esriGeometryEnvelope'); q.set('inSR', '4326'); q.set('spatialRel', 'esriSpatialRelIntersects'); }
+    const j = await (await fetch(CEN_BASICS + level + '/query?' + q)).json();
+    if (j.error) throw new Error(j.error.message || 'query failed');
+    out.push(...(j.features || []));
+    if (!(j.properties && j.properties.exceededTransferLimit) && !j.exceededTransferLimit) break;
+  }
+  return out;
+}
+function cenBreaks(vals){
+  const v = vals.filter(x => x != null && isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return [];
+  return [0.2, 0.4, 0.6, 0.8].map(q => v[Math.min(v.length - 1, Math.floor(q * v.length))]);
+}
+function cenDraw(){
+  cenLayer.clearLayers();
+  const m = CEN_METRICS[$('cenMetric').value];
+  const breaks = cenBreaks(cenFeatures.map(f => m.get(f.properties)));
+  const colorOf = v => v == null || !isFinite(v) ? null : CEN_COLORS[breaks.filter(b => v > b).length];
+  L.geoJSON({type:'FeatureCollection', features:cenFeatures}, {
+    pane:'census',
+    style: f => { const c = colorOf(m.get(f.properties)); return {color:'#ffffff', weight: cenLevel === 2 ? 0.5 : 0.8, opacity:.8, fillColor: c || '#adb5bd', fillOpacity: c ? 0.55 : 0.15}; },
+    onEachFeature: (f, layer) => {
+      const a = f.properties;
+      layer.bindTooltip(`${cenName(a, true)}: ${m.fmt(m.get(a)) || 'no data'}`, {sticky:true, direction:'top', opacity:.9});
+      layer.on('click', e => { if (typeof adding !== 'undefined' && adding) return; cenPopup(a, e.latlng); });
+      layer.on('mouseover', () => layer.setStyle({weight:2})).on('mouseout', () => layer.setStyle({weight: cenLevel === 2 ? 0.5 : 0.8}));
+    }
+  }).addTo(cenLayer);
+  // legend
+  const key = $('cenKey'); key.textContent = '';
+  if (breaks.length) {
+    const lo = [null, ...breaks], hi = [...breaks, null];
+    CEN_COLORS.forEach((c, i) => {
+      const row = document.createElement('span'); const sw = document.createElement('i'); sw.style.background = c;
+      row.append(sw, lo[i] == null ? `under ${m.fmt(hi[i])}` : hi[i] == null ? `${m.fmt(lo[i])} and up` : `${m.fmt(lo[i])} to ${m.fmt(hi[i])}`);
+      key.append(row);
+    });
+  }
+}
+function cenName(a, short){
+  if (cenLevel === 0 || !a.County) return a.NAME || a.State;
+  if (/tract/i.test(a.NAME || '')) return short ? `${a.NAME}, ${a.County}` : `${a.NAME}, ${a.County}, ${a.State}`;
+  return short ? `${a.NAME || a.County}` : `${a.NAME || a.County}, ${a.State}`;
+}
+async function cenPopup(a, latlng){
+  const level = cenLevel;
+  const geo = String(a.GEOID);
+  const profile = level === 0 ? `0400000US${geo}` : level === 1 ? `0500000US${geo}` : `1400000US${geo}`;
+  const rows = (extra = {}) => [
+    ['Population', a.B01001_001E != null ? Math.round(a.B01001_001E).toLocaleString() : ''],
+    ['People per sq mi', CEN_METRICS.density.fmt(CEN_METRICS.density.get(a))],
+    ['Median age', CEN_METRICS.age.fmt(a.B01002_001E)],
+    ['Under 18 / 65+', a.B01001_calc_pctLT18E != null ? `${pct(a.B01001_calc_pctLT18E)} / ${pct(a.B01001_calc_pctGE65E)}` : ''],
+    ['Median household income', usd(a.B19049_001E)],
+    ['Below poverty line', extra.pov ?? '…'],
+    ["Bachelor's degree or higher", extra.ba ?? '…'],
+    ['Median home value', usd(a.B25077_001E)],
+    ['Median rent', a.B25058_001E != null ? usd(a.B25058_001E) + '/mo' : ''],
+    ['Homeownership', pct(a.B25003_calc_pctOwnE)],
+    ['Vacant housing', CEN_METRICS.vacant.fmt(CEN_METRICS.vacant.get(a))],
+    ['Hispanic or Latino', pct(a.B03002_calc_pctHispLatE)],
+    ['Foreign-born', pct(a.B05003_calc_pctFBE)],
+  ].filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  const html = extra => `<div class="pp ctrypop"><b>${esc(cenName(a, false))}</b><span class="note">ACS 5-year estimates${cenVintage ? ' ' + esc(cenVintage) : ''}</span><table>${rows(extra)}</table><a href="https://data.census.gov/profile?g=${encodeURIComponent(profile)}" target="_blank" rel="noopener">Full profile on census.gov</a></div>`;
+  const pop = L.popup({maxWidth:320}).setLatLng(latlng).setContent(html({})).openOn(map);
+  const one = async (svc, field) => {
+    try {
+      const j = await (await fetch(`${CEN}${svc}/FeatureServer/${level}/query?where=${encodeURIComponent(`GEOID='${geo.replace(/'/g, '')}'`)}&outFields=${field}&returnGeometry=false&f=json`)).json();
+      const v = j.features && j.features[0] && j.features[0].attributes[field];
+      return v == null ? 'no data' : pct(v);
+    } catch(e) { return 'unavailable'; }
+  };
+  const [pov, ba] = await Promise.all([one('ACS_Poverty_Status_View_Boundaries', 'B17020_calc_pctPovE'), one('ACS_Educational_Attainment_View_Boundaries', 'B15002_calc_pctGEBAE')]);
+  if (map.hasLayer(pop)) pop.setContent(html({pov, ba}));
+}
+async function loadCensus(){
+  if (!$('t-cen').checked) return;
+  const my = ++cenSeq;
+  const z = map.getZoom();
+  const view = map.getBounds().pad(0.1);
+  const w = L.latLngBounds([Math.max(-85, view.getSouth()), Math.max(-180, view.getWest())], [Math.min(85, view.getNorth()), Math.min(180, view.getEast())]);
+  if (!w.isValid() || !US_BOX.intersects(w)) { cenLayer.clearLayers(); $('st-cen').textContent = 'US only: pan to the United States'; return; }
+  const level = cenLevelFor(z);
+  $('st-cen').textContent = `Loading ${['states', 'counties', 'census tracts'][level]}…`;
+  try {
+    if (!cenVintage) {
+      try { const d = await (await fetch(CEN_BASICS + '2?f=json')).json(); const y = String(d.description || '').match(/20\d\d\s*[-–]\s*20\d\d/); if (y) cenVintage = y[0].replace(/\s/g, ''); } catch(e) {}
+    }
+    const feats = await cenQuery(level, w, z);
+    if (my !== cenSeq) return;
+    cenFeatures = feats; cenLevel = level;
+    cenDraw();
+    $('st-cen').textContent = `${feats.length.toLocaleString()} ${['states', 'counties', 'census tracts'][level]} in view` + (cenVintage ? ` · ACS ${cenVintage}` : '') + (level < 2 ? ' · zoom in for neighborhoods' : '');
+  } catch(e) { if (my === cenSeq) $('st-cen').textContent = 'Census data unavailable · ' + e.message; }
+}
+$('t-cen').addEventListener('change', () => {
+  const on = $('t-cen').checked;
+  $('sub-cen').hidden = !on;
+  store.set('on-cen', on);
+  if (on) { cenLayer.addTo(map); loadCensus(); }
+  else { cenSeq++; map.removeLayer(cenLayer); cenLayer.clearLayers(); $('st-cen').textContent = 'Off'; }
+});
+$('cenMetric').value = store.get('cenMetric', 'income');
+$('cenMetric').onchange = () => { store.set('cenMetric', $('cenMetric').value); if ($('t-cen').checked) cenDraw(); };
+let cenMoveT;
+map.on('moveend', () => { clearTimeout(cenMoveT); cenMoveT = setTimeout(loadCensus, 500); });
+
 /* ---------- countries & State Department travel advisories (data/countries.json, daily) ---------- */
 map.createPane('countries'); map.getPane('countries').style.zIndex = 300;
 const ctryLayer = L.layerGroup();
@@ -1068,6 +1232,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
+if (store.get('on-cen', false)) { $('t-cen').checked = true; $('sub-cen').hidden = false; cenLayer.addTo(map); loadCensus(); }
 if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }
 if (store.get('on-gd', false)) { $('t-gd').checked = true; $('sub-gd').hidden = false; gdLayer.addTo(map); every('gd', () => loadGd(true), 15 * 6e4); }
 if (store.get('sheetUrl', '')) every('sheet', loadSheetUrl, 15 * 6e4);
