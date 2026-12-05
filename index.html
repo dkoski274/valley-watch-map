@@ -250,6 +250,30 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     </div>
 
     <div class="layer">
+      <span class="dot" style="background:#bd0026"></span>
+      <span class="lname">Global risk<span class="status" id="st-gr">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-gr"><span></span></label>
+    </div>
+    <div class="sub" id="sub-gr" hidden>
+      <select id="grMode" aria-label="Risk to show" style="width:100%">
+        <option value="overall">Overall (all four)</option>
+        <option value="conflict">Conflict &amp; security</option>
+        <option value="crime">Crime (homicide rate)</option>
+        <option value="natural">Natural hazards</option>
+        <option value="health">Health &amp; stability</option>
+      </select>
+      <div class="cenkey" id="grKey"></div>
+      <div><h2 style="margin-top:4px">Highest risk countries</h2><div class="hot" id="grTop"></div></div>
+      <p class="note">Scores 0 to 100 for each country.
+      <b>Conflict &amp; security</b>: the INFORM Risk Index's score for conflict and violence, averaged with the U.S. State Department advisory level.
+      <b>Crime</b>: intentional homicides per 100,000 people (World Bank / UN; years vary).
+      <b>Natural hazards</b>: INFORM's exposure to earthquakes, floods, cyclones, tsunamis and drought.
+      <b>Health &amp; stability</b>: INFORM's epidemic risk, access to health care and quality of governance.
+      <b>Overall</b> is the average of the four. A dashed outline means something is happening now: conflict in the news this week, a GDACS orange or red disaster alert, or a WHO outbreak notice.
+      Zoom in on a country to see its states or provinces shaded by what has happened there in the last week (conflict news, disaster alerts, strong earthquakes).</p>
+    </div>
+
+    <div class="layer">
       <span class="dot" style="background:#f76707"></span>
       <span class="lname">Countries &amp; travel advisories<span class="status" id="st-ctry">Off</span></span>
       <label class="sw"><input type="checkbox" id="t-ctry"><span></span></label>
@@ -1964,6 +1988,160 @@ $('crimeDays').addEventListener('change', () => { if ($('t-risk').checked) loadR
 let riskMoveT;
 map.on('moveend', () => { clearTimeout(riskMoveT); riskMoveT = setTimeout(() => { if ($('t-risk').checked) loadRisk(); }, 700); });
 
+/* ---------- global risk: country scores (data/global_risk.json, daily) + live events + regional activity ---------- */
+map.createPane('grisk'); map.getPane('grisk').style.zIndex = 305;
+map.createPane('gregion'); map.getPane('gregion').style.zIndex = 306;
+const grLayer = L.layerGroup(), grRegions = L.layerGroup();
+const GR_MODES = {overall:'Overall risk', conflict:'Conflict & security', crime:'Crime', natural:'Natural hazards', health:'Health & stability'};
+const GR_COL = ['#ffffb2', '#fecc5c', '#fd8d3c', '#f03b20', '#bd0026'];
+const GR_REG = ['#e5dbff', '#b197fc', '#7950f2', '#5f3dc4'];
+const NAT_PARTS = {'HA.NAT.EQ':'Earthquake', 'HA.NAT.FL':'River flood', 'HA.NAT.TC':'Tropical cyclone', 'HA.NAT.TS':'Tsunami', 'HA.NAT.DR':'Drought', 'HA.NAT.CFL':'Coastal flood'};
+let grData = null, grFeats = null, grByNum = {}, grLive = null, grLiveAt = 0, grSeq = 0, grRegIso = null, grRegCache = {};
+const grColor = s => s == null ? null : GR_COL[Math.min(4, Math.floor(s / 20))];
+function grWorld(topo){
+  const geo = topojson.feature(topo, topo.objects.countries);
+  const unwrap = ring => { for (let i = 1; i < ring.length; i++) { while (ring[i][0] - ring[i - 1][0] > 180) ring[i][0] -= 360; while (ring[i][0] - ring[i - 1][0] < -180) ring[i][0] += 360; } };
+  geo.features = geo.features.filter(f => f.id !== '010' && f.geometry);
+  for (const f of geo.features) {
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    for (const poly of polys) for (const ring of poly) unwrap(ring);
+    if (f.geometry.type === 'MultiPolygon') for (const poly of polys) { const minX = Math.min(...poly[0].map(p => p[0])); if (minX >= 180) for (const ring of poly) for (const p of ring) p[0] -= 360; }
+    f.bx = geomBox(f.geometry);
+  }
+  return geo.features;
+}
+const grFind = (lat, lng) => { for (const f of grFeats) { for (const sh of [0, -360, 360]) { const x = lng + sh; if (x >= f.bx[0] && x <= f.bx[2] && lat >= f.bx[1] && lat <= f.bx[3] && pip([x, lat], f.geometry)) return f; } } return null; };
+async function grLoadLive(){
+  if (grLive && Date.now() - grLiveAt < 15 * 6e4) return grLive;
+  const live = {gdelt:[], gdacs:[], quakes:[]};
+  await Promise.all([
+    fetchT('https://raw.githubusercontent.com/dkoski274/valley-watch-map/gdelt-data/gdelt.json?t=' + Math.floor(Date.now() / 3e5)).then(r => r.json()).then(j => {
+      const cut = Date.now() - 7 * 864e5;
+      live.gdelt = (j.events || []).filter(e => isFinite(e.lat) && gdTime(String(e.added)) >= cut);
+    }).catch(() => {}),
+    fetchT('https://www.gdacs.org/gdacsapi/api/events/geteventlist/EVENTS4APP').then(r => r.json()).then(j => {
+      live.gdacs = (j.features || []).filter(f => f.geometry && ['Orange', 'Red'].includes(f.properties.alertlevel)).map(f => ({p:f.properties, lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0]}));
+    }).catch(() => {}),
+    fetchT('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson').then(r => r.json()).then(j => {
+      live.quakes = (j.features || []).filter(f => f.properties.mag >= 5).map(f => ({mag:f.properties.mag, place:f.properties.place, time:f.properties.time, url:f.properties.url, lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0]}));
+    }).catch(() => {}),
+  ]);
+  // attach to countries
+  live.byIso = {};
+  const add = (iso, k, v) => { if (!iso) return; ((live.byIso[iso] ||= {gdelt:[], gdacs:[], quakes:[]})[k]).push(v); };
+  const isoOf = f => f && grByNum[f.id] ? grByNum[f.id].iso : null;
+  for (const e of live.gdelt) add(isoOf(grFind(e.lat, e.lng)), 'gdelt', e);
+  for (const g of live.gdacs) { const isos = (Array.isArray(g.p.affectedcountries) && g.p.affectedcountries.length ? g.p.affectedcountries.map(a => a.iso3) : String(g.p.iso3 || '').split(/[,; ]+/)).filter(Boolean); (isos.length ? isos : [isoOf(grFind(g.lat, g.lng))]).forEach(i => add(i && i.toUpperCase(), 'gdacs', g)); }
+  for (const q of live.quakes) add(isoOf(grFind(q.lat, q.lng)), 'quakes', q);
+  grLive = live; grLiveAt = Date.now();
+  return live;
+}
+function grPopup(c){
+  const s = c.scores, inf = c.inform || {}, live = (grLive && grLive.byIso[c.iso]) || {gdelt:[], gdacs:[], quakes:[]};
+  const sc = v => v == null ? '–' : Math.round(v);
+  const ten = k => inf[k] == null ? null : (+inf[k]).toFixed(1) + ' / 10';
+  const row = (k, v) => v == null || v === '' ? '' : `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`;
+  const head = (label, v) => `<tr><th colspan="2" class="cenhd">${esc(label)} · ${sc(v)}</th></tr>`;
+  const nat = Object.entries(NAT_PARTS).map(([k, n]) => [n, inf[k]]).filter(([, v]) => v != null && v >= 3).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, v]) => `${n} ${(+v).toFixed(1)}`).join(', ');
+  const hom = c.homicide, old = hom && +hom.year < new Date().getFullYear() - 5;
+  const now = [];
+  if (live.gdelt.length) { const cats = {}; live.gdelt.forEach(e => cats[e.label] = (cats[e.label] || 0) + 1); now.push(`${live.gdelt.length} conflict or terror event${live.gdelt.length > 1 ? 's' : ''} in the news this week: ` + Object.entries(cats).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k.toLowerCase()} (${v})`).join(', ')); }
+  for (const g of live.gdacs.slice(0, 3)) now.push(`${g.p.alertlevel} alert: ${g.p.name || g.p.description}${g.p.fromdate ? ', since ' + new Date(g.p.fromdate).toLocaleDateString() : ''}`);
+  for (const q of live.quakes.slice(0, 2)) now.push(`M${q.mag.toFixed(1)} earthquake ${agoText(q.time)}: ${q.place}`);
+  const who = (c.outbreaks || []).slice(0, 3).map(o => `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.title)}</a> <span class="note">(${esc(o.date)})</span>`);
+  return `<div class="pp ctrypop"><b>${esc(c.name)}</b><span class="note">Overall risk ${sc(s.overall)} of 100</span><table>
+    ${head('Conflict & security', s.conflict)}${row('State Dept advisory', c.advisory ? `Level ${c.advisory}: ${LEVEL[c.advisory][0]}` : 'None listed')}${row('INFORM conflict & violence', ten('HA.HUM'))}${row('Chance of violent conflict', inf['HVC.PROB'] != null ? Math.round(inf['HVC.PROB'] * 100) + '%' : '')}${row('Global Peace Index', inf.CON_GPI != null ? (+inf.CON_GPI).toFixed(2) + ' (1 most peaceful, 5 least)' : '')}
+    ${head('Crime', s.crime)}${row('Homicides per 100,000', hom ? `${hom.value} (${hom.year}${old ? ', older data' : ''})` : 'Not reported')}
+    ${head('Natural hazards', s.natural)}${row('INFORM natural hazard', ten('HA.NAT'))}${row('Biggest', nat)}
+    ${head('Health & stability', s.health)}${row('Epidemic risk', ten('HA.NAT.EPI'))}${row('Lack of health care access', ten('CC.INF.AHC'))}${row('Governance gaps', ten('CC.INS.GOV'))}
+    </table>${now.length || who.length ? `<p class="note" style="color:#c92a2a"><b>Happening now</b><br>${now.map(esc).join('<br>')}${who.length ? (now.length ? '<br>' : '') + 'WHO outbreak notice: ' + who.join('<br>') : ''}</p>` : '<p class="note">No conflict news, major disaster alerts, strong earthquakes or WHO outbreak notices this week.</p>'}
+    <a href="https://drmkc.jrc.ec.europa.eu/inform-index" target="_blank" rel="noopener">INFORM Risk Index (${esc(grData.edition || '')})</a></div>`;
+}
+function grDraw(){
+  if (!grData || !grFeats) return;
+  grLayer.clearLayers();
+  const mode = $('grMode').value;
+  const style = f => { const c = grByNum[f.id], v = c && c.scores[mode], col = grColor(v), live = c && grLive && grLive.byIso[c.iso], hot = live && (live.gdelt.length || live.gdacs.length) || (c && c.outbreaks && c.outbreaks.length);
+    return {color: hot ? '#c92a2a' : '#ffffff', weight: hot ? 1.6 : .6, dashArray: hot ? '4 3' : null, fillColor: col || '#adb5bd', fillOpacity: col ? (grRegIso && c && c.iso === grRegIso ? .15 : .62) : .12}; };
+  const each = (f, l) => { const c = grByNum[f.id];
+    l.bindTooltip(c ? `${c.name}: ${GR_MODES[mode].toLowerCase()} ${c.scores[mode] == null ? 'not rated' : Math.round(c.scores[mode])}` : (f.properties.name || ''), {sticky:true});
+    l.on('click', e => { if (typeof adding !== 'undefined' && adding) return; L.popup({maxWidth:340}).setLatLng(e.latlng).setContent(c ? grPopup(c) : `<div class="pp"><b>${esc(f.properties.name || '')}</b>No risk data.</div>`).openOn(map); }); };
+  for (const sh of [0, -360, 360]) {
+    const feats = sh ? grFeats.map(f => { const g = JSON.parse(JSON.stringify(f.geometry)); const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates; for (const p of polys) for (const r of p) for (const pt of r) pt[0] += sh; return {type:'Feature', id:f.id, properties:f.properties, geometry:g}; }) : grFeats;
+    L.geoJSON({type:'FeatureCollection', features:feats}, {pane:'grisk', style, onEachFeature:each}).addTo(grLayer);
+  }
+  legendRows($('grKey'), GR_COL.map((c, i) => [c, `${i * 20} to ${i * 20 + 20}${i === 0 ? ' (lowest)' : i === 4 ? ' (highest)' : ''}`]).concat([['#adb5bd', 'Not rated']]));
+  const top = Object.values(grData.countries).filter(c => c.scores[mode] != null).sort((a, b) => b.scores[mode] - a.scores[mode]).slice(0, 10);
+  $('grTop').innerHTML = top.map(c => { const live = grLive && grLive.byIso[c.iso]; const hot = live && (live.gdelt.length || live.gdacs.length) || (c.outbreaks && c.outbreaks.length);
+    return `<button data-iso="${esc(c.iso)}"><i style="width:${Math.round(c.scores[mode])}%"></i><b>${esc(c.name)}${hot ? ' ⚠' : ''}</b><em>${Math.round(c.scores[mode])}</em></button>`; }).join('');
+}
+async function loadGr(){
+  if (!$('t-gr').checked) return;
+  const my = ++grSeq;
+  try {
+    if (!grData || !grFeats) {
+      $('st-gr').textContent = 'Loading…';
+      const [d, topo] = await Promise.all([fetchT('data/global_risk.json?' + Math.floor(Date.now() / 36e5)).then(r => r.json()), ctryShapes ? Promise.resolve(ctryShapes) : fetchT('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => r.json())]);
+      ctryShapes = topo; grData = d; grFeats = grWorld(JSON.parse(JSON.stringify(topo)));
+      grByNum = {};
+      for (const [iso, c] of Object.entries(d.countries)) { c.iso = iso; if (c.ccn3) grByNum[String(c.ccn3).padStart(3, '0')] = c; }
+    }
+    grDraw();
+    const live = await grLoadLive();
+    if (my !== grSeq) return;
+    grDraw();
+    const g = live.gdelt.length, a = live.gdacs.length, w = Object.values(grData.countries).filter(c => c.outbreaks && c.outbreaks.length).length;
+    $('st-gr').textContent = `${Object.keys(grData.countries).length} countries · ${grData.edition || 'INFORM'} · this week: ${g} conflict events, ${a} major disaster alerts, WHO notices for ${w} countries`;
+    grRegionSync();
+  } catch(e) { if (my === grSeq) $('st-gr').textContent = 'Global risk unavailable · ' + e.message; }
+}
+// regional detail: the country under the map center, shaded by what happened there in the last week
+async function grRegionSync(){
+  if (!$('t-gr').checked || !grFeats || !grLive) return;
+  const z = map.getZoom(), c = map.getCenter();
+  const f = z >= 5 ? grFind(c.lat, ((c.lng + 540) % 360) - 180) : null;
+  const iso = f && grByNum[f.id] ? grByNum[f.id].iso : null;
+  if (iso === grRegIso) return;
+  grRegIso = iso; grRegions.clearLayers(); grDraw();
+  if (!iso) return;
+  const prev = $('st-gr').textContent.replace(/ · Regions:.*$/, '');
+  $('st-gr').textContent = prev + ` · Regions: loading ${grByNum[f.id].name}…`;
+  try {
+    if (!grRegCache[iso]) {
+      let meta = null;
+      for (const lvl of ['ADM1', 'ADM2']) { const r = await fetchT(`https://www.geoboundaries.org/api/current/gbOpen/${iso}/${lvl}/`, 20000); if (r.ok) { meta = await r.json(); break; } }
+      if (!meta || !meta.simplifiedGeometryGeoJSON) throw new Error('no regional boundaries');
+      const gj = await (await fetchT(meta.simplifiedGeometryGeoJSON, 60000)).json();
+      gj.features = gj.features.filter(x => x.geometry).map(x => Object.assign(x, {bx:geomBox(x.geometry)}));
+      grRegCache[iso] = gj;
+      const keys = Object.keys(grRegCache); if (keys.length > 3) delete grRegCache[keys[0]];
+    }
+    if (grRegIso !== iso) return;
+    const gj = grRegCache[iso], live = grLive.byIso[iso] || {gdelt:[], gdacs:[], quakes:[]};
+    const items = new Map(gj.features.map(x => [x, []]));
+    const place = (lat, lng, item) => { for (const x of gj.features) { if (lng < x.bx[0] || lng > x.bx[2] || lat < x.bx[1] || lat > x.bx[3]) continue; if (pip([lng, lat], x.geometry)) { items.get(x).push(item); return; } } };
+    for (const e of live.gdelt) place(e.lat, e.lng, {w: e.cat === 'mass' ? 3 : 2, t:`${e.label}: ${e.place}`, d:gdTime(String(e.added)), url:e.url});
+    for (const g of live.gdacs) place(g.lat, g.lng, {w: g.p.alertlevel === 'Red' ? 5 : 3, t:`${g.p.alertlevel} disaster alert: ${g.p.name || g.p.description}`, d:Date.parse(g.p.fromdate) || null, url:(g.p.url || {}).report});
+    for (const q of live.quakes) place(q.lat, q.lng, {w: q.mag >= 6 ? 3 : 1, t:`M${q.mag.toFixed(1)} earthquake: ${q.place}`, d:q.time, url:q.url});
+    let active = 0;
+    L.geoJSON({type:'FeatureCollection', features:gj.features}, {pane:'gregion',
+      style: x => { const sc = items.get(x).reduce((s, i) => s + i.w, 0); if (sc) active++; return {color:'#5f3dc4', weight:.8, opacity:.7, fillColor: sc ? GR_REG[sc >= 10 ? 3 : sc >= 5 ? 2 : sc >= 2 ? 1 : 0] : '#ffffff', fillOpacity: sc ? .6 : .03}; },
+      onEachFeature: (x, l) => { const list = items.get(x), name = x.properties.shapeName || 'Region';
+        l.bindTooltip(`${name}: ${list.length ? list.length + ' recent event' + (list.length > 1 ? 's' : '') : 'nothing reported this week'}`, {sticky:true});
+        l.on('click', e => { if (typeof adding !== 'undefined' && adding) return;
+          const rows = list.sort((a, b) => (b.d || 0) - (a.d || 0)).slice(0, 8).map(i => `<li>${/^https:\/\//.test(i.url || '') ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.t)}</a>` : esc(i.t)}${i.d ? ` <span class="note">${esc(agoText(i.d))}</span>` : ''}</li>`).join('');
+          L.popup({maxWidth:320}).setLatLng(e.latlng).setContent(`<div class="pp ctrypop"><b>${esc(name)}</b><span class="note">${esc(grByNum[f.id].name)} · last 7 days</span>${rows ? `<ul style="margin:6px 0 0;padding-left:18px">${rows}</ul>` : '<p class="note">No conflict news, major disaster alerts or strong earthquakes reported here this week.</p>'}<p class="note">For the country's long-term scores, tap outside the regions or zoom out.</p></div>`).openOn(map); });
+      }}).addTo(grRegions);
+    $('st-gr').textContent = prev + ` · Regions of ${grByNum[f.id].name}: ${active} with activity this week`;
+  } catch(e) { $('st-gr').textContent = prev + ` · No regional detail for ${grByNum[f.id].name} (${e.message})`; }
+}
+$('grTop').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const c = grData.countries[b.dataset.iso]; const f = c && grFeats.find(x => grByNum[x.id] === c); if (f) map.flyToBounds([[f.bx[1], f.bx[0]], [f.bx[3], f.bx[2]]], {maxZoom:5}); });
+$('t-gr').addEventListener('change', () => { hazToggle('gr', $('t-gr').checked, () => every('gr', () => { grLiveAt = 0; loadGr(); }, 30 * 6e4), [grLayer, grRegions], 'gr'); if (!$('t-gr').checked) grRegIso = null; });
+$('grMode').value = store.get('grMode', 'overall');
+$('grMode').onchange = () => { store.set('grMode', $('grMode').value); grDraw(); };
+let grMoveT;
+map.on('moveend', () => { clearTimeout(grMoveT); grMoveT = setTimeout(grRegionSync, 600); });
+
 /* ---------- layer switching + refresh loops ---------- */
 const timers = {};
 function every(name, fn, ms){ clearInterval(timers[name]); fn(); timers[name] = setInterval(() => { if (!document.hidden) fn(); }, ms); }
@@ -1996,7 +2174,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
-for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
+for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
 if (store.get('on-fbi', false)) { $('t-fbi').checked = true; $('sub-fbi').hidden = false; fbiLayer.addTo(map); loadFbi(); }
 if (store.get('on-cen', false)) { $('t-cen').checked = true; $('sub-cen').hidden = false; cenLayer.addTo(map); loadCensus(); }
 if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }
