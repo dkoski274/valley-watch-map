@@ -2081,7 +2081,7 @@ async function loadGr(){
   try {
     if (!grData || !grFeats) {
       $('st-gr').textContent = 'Loading…';
-      const [d, topo] = await Promise.all([fetchT('data/global_risk.json?' + Math.floor(Date.now() / 36e5)).then(r => r.json()), ctryShapes ? Promise.resolve(ctryShapes) : fetchT('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => r.json())]);
+      const [d, topo] = await Promise.all([fetch('data/global_risk.json', {cache:'no-cache'}).then(r => r.json()), ctryShapes ? Promise.resolve(ctryShapes) : fetchT('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => r.json())]);
       ctryShapes = topo; grData = d; grFeats = grWorld(JSON.parse(JSON.stringify(topo)));
       grByNum = {};
       for (const [iso, c] of Object.entries(d.countries)) { c.iso = iso; if (c.ccn3) grByNum[String(c.ccn3).padStart(3, '0')] = c; }
