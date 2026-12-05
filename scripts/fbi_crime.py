@@ -68,10 +68,17 @@ def gazetteer(kind):
         except Exception as e:
             print("gazetteer", y, kind, e, file=sys.stderr)
             continue
-        text = z.read(z.namelist()[0]).decode("latin-1")
+        raw = z.read(z.namelist()[0])
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("latin-1").lstrip("\ufeff\u00ef\u00bb\u00bf")
         lines = text.splitlines()
-        head = [h.strip() for h in lines[0].split("\t")]
+        head = [re.sub(r"[^A-Z0-9_]", "", h.upper()) for h in lines[0].split("\t")]
         ix = {h: i for i, h in enumerate(head)}
+        if not {"USPS", "NAME", "INTPTLAT", "INTPTLONG"} <= set(ix):
+            print("gazetteer header not recognised:", head, file=sys.stderr)
+            continue
         out = {}
         for line in lines[1:]:
             c = [x.strip() for x in line.split("\t")]
