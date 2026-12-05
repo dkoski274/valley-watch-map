@@ -1542,7 +1542,7 @@ async function loadEq(){
           ['Felt reports', p.felt ? p.felt.toLocaleString() : ''],
           ['Shaking (MMI)', p.mmi ? p.mmi.toFixed(1) : ''],
           ['Alert level', p.alert ? p.alert[0].toUpperCase() + p.alert.slice(1) : ''],
-          ['Tsunami', p.tsunami ? 'Possible: check tsunami.gov' : ''],
+          ['Tsunami', p.tsunami ? 'Large ocean quake, flagged for tsunami review: see tsunami.gov for any warning' : ''],
           ['Reviewed', p.status === 'reviewed' ? 'Yes, by a seismologist' : 'Not yet (automatic)'],
         ].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
         return `<div class="pp ctrypop"><b>${esc(p.title || p.place || 'Earthquake')}</b><table>${rows}</table>${/^https:\/\//.test(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">USGS event page · Did you feel it?</a>` : ''}</div>`;
