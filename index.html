@@ -168,7 +168,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <option value="p">Property crime</option>
       </select>
       <div class="cenkey" id="fbiKey"></div>
-      <p class="note">What each police department and sheriff's office in Idaho and Washington reports to the FBI, over the latest 12 months most agencies have reported. Circle size is the population served; color compares the rate per 100,000 people with the state's. A sheriff's numbers cover only the areas it patrols, not the cities inside its county. Tap a circle for the monthly trend and how many cases were solved.</p>
+      <p class="note">What each police department and sheriff's office in the US reports to the FBI, over the latest 12 months most agencies have reported. Circle size is the population served; color compares the rate per 100,000 people with the state's. A sheriff's numbers cover only the areas it patrols, not the cities inside its county. Tap a circle for the monthly trend and how many cases were solved.</p>
     </div>
 
     <div class="layer">
@@ -792,9 +792,12 @@ $('airMil').onchange = () => { airLayer.clearLayers(); planes.clear(); loadAir()
 let boatMoveT;
 map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBoats, 600); });
 
-/* ---------- FBI crime rates by agency (data/fbi.json, daily from the FBI Crime Data Explorer) ---------- */
+/* ---------- FBI crime rates by agency (fbi-data branch, refreshed hourly in batches from the FBI Crime Data Explorer) ---------- */
+const FBI_RAW = 'https://raw.githubusercontent.com/dkoski274/valley-watch-map/fbi-data/';
 const fbiLayer = L.layerGroup();
-let fbiData = null, fbiLoading = null;
+const fbiCanvas = L.canvas({padding:0.3});
+let fbiIdx = null, fbiPos = {}, fbiEndI = 0, fbiBig = null;
+const fbiStates = {}, fbiPending = {};
 const FBI_BANDS = [
   [0.5, '#2b8a3e', 'Under half the state rate'],
   [0.85, '#82c91e', 'Below the state rate'],
@@ -804,44 +807,47 @@ const FBI_BANDS = [
 ];
 const FBI_LABEL = {v:'Violent crime', p:'Property crime'};
 const fbiMonth = (m, long) => { const [mm, yy] = m.split('-'); return new Date(+yy, +mm - 1, 1).toLocaleDateString(undefined, {month: long ? 'long' : 'short', year:'numeric'}); };
-function fbiEnd(d){
-  for (let i = d.months.length - 1; i >= 0; i--) {
-    if (d.agencies.filter(a => a.v[i] != null).length >= d.agencies.length * 0.5) return i;
-  }
-  return d.months.length - 1;
-}
-function fbiSum(arr, s, e){ let tot = 0, n = 0; for (let i = Math.max(0, s); i <= e; i++) if (arr && arr[i] != null) { tot += arr[i]; n++; } return {tot, n}; }
-function fbiStats(a, t, end, d){
-  const cur = fbiSum(a[t], end - 11, end), prev = fbiSum(a[t], end - 23, end - 12), clr = fbiSum(a[t + 'c'], end - 11, end);
-  const st = fbiSum(d.states[a.state] && d.states[a.state][t], end - 11, end), us = fbiSum(d.us[t], end - 11, end);
+const fbiBust = () => '?t=' + Math.floor(Date.now() / 3e5);
+// value of a series (which starts at month `from`) at global month index gi
+function fbiAt(arr, from, gi){ if (!arr) return null; const i = gi - (fbiPos[from] ?? 0); return i >= 0 && i < arr.length ? arr[i] : null; }
+function fbiSum(arr, from, s, e){ let tot = 0, n = 0; for (let i = Math.max(0, s); i <= e; i++) { const v = fbiAt(arr, from, i); if (v != null) { tot += v; n++; } } return {tot, n}; }
+function fbiStats(a, t){
+  const end = fbiEndI, st = fbiIdx.states[a.state] || {}, us = fbiIdx.us || {};
+  const cur = fbiSum(a[t], a.from, end - 11, end), prev = fbiSum(a[t], a.from, end - 23, end - 12), clr = fbiSum(a[t + 'c'], a.from, end - 11, end);
+  const sr = fbiSum(st[t], st.from, end - 11, end), ur = fbiSum(us[t], us.from, end - 11, end);
   return {
     count: cur.tot, months: cur.n,
     rate: cur.n ? cur.tot / a.pop * 1e5 * 12 / cur.n : null,
     change: cur.n === 12 && prev.n === 12 && prev.tot > 0 ? (cur.tot - prev.tot) / prev.tot * 100 : null,
     clear: cur.tot ? Math.min(100, clr.tot / cur.tot * 100) : null,
-    stRate: st.n ? st.tot * 12 / st.n : null,
-    usRate: us.n ? us.tot * 12 / us.n : null,
+    stRate: sr.n ? sr.tot * 12 / sr.n : null,
+    usRate: ur.n ? ur.tot * 12 / ur.n : null,
   };
 }
 const fbiBand = (rate, stRate) => rate == null || !stRate ? null : FBI_BANDS.find(b => rate / stRate < b[0]);
-function fbiSpark(a, t, end, d){
-  const vals = a[t].slice(0, end + 1), max = Math.max(1, ...vals.filter(v => v != null));
-  const w = 270, h = 56, bw = w / vals.length;
-  const bars = vals.map((v, i) => v == null ? `<rect x="${(i * bw).toFixed(1)}" y="${h - 2}" width="${Math.max(1, bw - 1.5).toFixed(1)}" height="2" fill="#ced4da"/>`
-    : `<rect x="${(i * bw).toFixed(1)}" y="${(h - Math.max(2, v / max * h)).toFixed(1)}" width="${Math.max(1, bw - 1.5).toFixed(1)}" height="${Math.max(2, v / max * h).toFixed(1)}" fill="${i > end - 12 ? '#c2255c' : '#e6a3bd'}"><title>${esc(fbiMonth(d.months[i]))}: ${v}</title></rect>`).join('');
+function fbiSpark(a, t){
+  const months = fbiIdx.months, start = fbiPos[a.from] ?? 0;
+  const vals = []; for (let i = start; i <= fbiEndI; i++) vals.push(fbiAt(a[t], a.from, i));
+  const max = Math.max(1, ...vals.filter(v => v != null));
+  const w = 270, h = 56, bw = w / Math.max(1, vals.length);
+  const bars = vals.map((v, j) => { const i = start + j, x = (j * bw).toFixed(1), bwid = Math.max(1, bw - 1.5).toFixed(1);
+    if (v == null) return `<rect x="${x}" y="${h - 2}" width="${bwid}" height="2" fill="#ced4da"/>`;
+    const bh = Math.max(2, v / max * h);
+    return `<rect x="${x}" y="${(h - bh).toFixed(1)}" width="${bwid}" height="${bh.toFixed(1)}" fill="${i > fbiEndI - 12 ? '#c2255c' : '#e6a3bd'}"><title>${esc(fbiMonth(months[i]))}: ${v}</title></rect>`; }).join('');
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Monthly ${esc(FBI_LABEL[t].toLowerCase())} reports">${bars}</svg>
-    <div class="note" style="display:flex;justify-content:space-between"><span>${esc(fbiMonth(d.months[0]))}</span><span>peak ${max} a month</span><span>${esc(fbiMonth(d.months[end]))}</span></div>`;
+    <div class="note" style="display:flex;justify-content:space-between"><span>${esc(fbiMonth(months[start]))}</span><span>peak ${max} a month</span><span>${esc(fbiMonth(months[fbiEndI]))}</span></div>`;
 }
 function fbiPopup(a){
-  const d = fbiData, end = fbiEnd(d), t = $('fbiType').value;
-  const s = {v: fbiStats(a, 'v', end, d), p: fbiStats(a, 'p', end, d)};
+  const t = $('fbiType').value;
+  const s = {v: fbiStats(a, 'v'), p: fbiStats(a, 'p')};
   const num = n => n == null ? '–' : Math.round(n).toLocaleString();
   const chg = c => c == null ? '–' : `${c > 0 ? '+' : ''}${c.toFixed(0)}%`;
   const row = (label, f) => `<tr><th>${esc(label)}</th><td>${esc(f(s.v))}</td><td>${esc(f(s.p))}</td></tr>`;
-  const stName = d.states[a.state] ? d.states[a.state].name : a.state;
-  const partial = Math.min(s.v.months, s.p.months) < 12 ? `<p class="note">Only ${Math.min(s.v.months, s.p.months)} of the 12 months were reported, so the rates are scaled up to a full year.</p>` : '';
+  const stName = (fbiIdx.states[a.state] || {}).name || a.state;
+  const reported = Math.min(s.v.months, s.p.months);
+  const partial = reported < 12 ? `<p class="note">Only ${reported} of the 12 months were reported to the FBI${reported ? ', so the rates are scaled up to a full year' : ''}.</p>` : '';
   return `<div class="pp ctrypop"><b>${esc(a.name)}</b>
-    <span class="note">Serves ${num(a.pop)} people · ${esc(a.county ? a.county + ' County, ' : '')}${esc(a.state)}${a.loc === 'fbi' ? ' · location approximate' : ''}<br>12 months to ${esc(fbiMonth(d.months[end], true))}</span>
+    <span class="note">Serves ${num(a.pop)} people · ${esc(a.county ? a.county + (a.state === 'LA' ? ' Parish, ' : ' County, ') : '')}${esc(a.state)}${a.loc === 'fbi' ? ' · location approximate' : ''}<br>12 months to ${esc(fbiMonth(fbiIdx.end, true))}</span>
     <table><tr><th></th><th>Violent</th><th>Property</th></tr>
     ${row('Crimes reported', x => num(x.count))}
     ${row('Per 100,000 people', x => num(x.rate))}
@@ -850,53 +856,86 @@ function fbiPopup(a){
     ${row('Change from year before', x => chg(x.change))}
     ${row('Solved (cleared)', x => x.clear == null ? '–' : x.clear.toFixed(0) + '%')}
     </table>${partial}
-    <b style="font-size:13px;margin-top:6px;display:block">${esc(FBI_LABEL[t])} reported each month</b>${fbiSpark(a, t, end, d)}
+    <b style="font-size:13px;margin-top:6px;display:block">${esc(FBI_LABEL[t])} reported each month</b>${fbiSpark(a, t)}
     <a href="https://cde.ucr.cjis.gov/LATEST/webapp/#/pages/explorer/crime/crime-trend" target="_blank" rel="noopener">FBI Crime Data Explorer</a></div>`;
 }
-function drawFbi(){
-  if (!fbiData) return;
+const FBI_DETAIL_ZOOM = 7;
+function fbiNeeded(){
+  if (map.getZoom() < FBI_DETAIL_ZOOM) return [];
+  const b = map.getBounds().pad(0.3);
+  return Object.entries(fbiIdx.states).filter(([, s]) => s.bbox && s.agencies && b.intersects(L.latLngBounds([s.bbox[0] - .2, s.bbox[1] - .2], [s.bbox[2] + .2, s.bbox[3] + .2]))).map(([st]) => st);
+}
+async function fbiLoadState(st){
+  if (fbiStates[st] || fbiPending[st]) return fbiPending[st];
+  fbiPending[st] = fetch(FBI_RAW + st + '.json' + fbiBust()).then(r => r.ok ? r.json() : {agencies:[]}).then(j => { fbiStates[st] = j.agencies || []; }).catch(() => { fbiStates[st] = []; }).finally(() => { delete fbiPending[st]; });
+  return fbiPending[st];
+}
+function fbiKey(){
+  const key = $('fbiKey'); if (key.childElementCount) return;
+  const add = (c, label) => { const row = document.createElement('span'), sw = document.createElement('i'); sw.style.background = c; sw.style.borderRadius = '50%'; sw.style.width = '12px'; row.append(sw, label); key.append(row); };
+  for (const [, c, label] of FBI_BANDS) add(c, label);
+  add('#adb5bd', 'Not enough months reported');
+}
+let fbiSeq = 0;
+async function drawFbi(){
+  if (!fbiIdx || !$('t-fbi').checked) return;
+  const my = ++fbiSeq;
+  const zoomedOut = map.getZoom() < FBI_DETAIL_ZOOM;
+  let list;
+  if (zoomedOut) {
+    if (!fbiBig) { try { fbiBig = (await (await fetch(FBI_RAW + 'big.json' + fbiBust())).json()).agencies || []; } catch(e) { fbiBig = []; } }
+    list = fbiBig;
+  } else {
+    const need = fbiNeeded();
+    if (need.some(st => !fbiStates[st])) { $('st-fbi').textContent = 'Loading ' + need.filter(st => !fbiStates[st]).join(', ') + '…'; await Promise.all(need.map(fbiLoadState)); }
+    list = need.flatMap(st => fbiStates[st] || []);
+  }
+  if (my !== fbiSeq) return;
   fbiLayer.clearLayers();
-  const d = fbiData, end = fbiEnd(d), t = $('fbiType').value;
-  const seen = {};
-  const list = d.agencies.slice().sort((a, b) => b.pop - a.pop);
+  const t = $('fbiType').value, view = map.getBounds().pad(0.2), seen = {};
   let shown = 0;
-  for (const a of list) {
-    const s = fbiStats(a, t, end, d);
+  for (const a of list.slice().sort((x, y) => y.pop - x.pop)) {
+    if (!view.contains([a.lat, a.lng])) continue;
+    const s = fbiStats(a, t);
     const band = s.months >= 6 ? fbiBand(s.rate, s.stRate) : null;
     const k = a.lat.toFixed(3) + ',' + a.lng.toFixed(3);
     const nth = seen[k] = (seen[k] || 0) + 1;
     const off = nth > 1 ? [Math.cos(nth * 2.1) * 0.012 * Math.ceil(nth / 6), Math.sin(nth * 2.1) * 0.016 * Math.ceil(nth / 6)] : [0, 0];
-    const r = Math.max(5, Math.min(22, 4 + Math.sqrt(a.pop) / 40));
-    const m = L.circleMarker([a.lat + off[0], a.lng + off[1]], {radius:r, color:'#fff', weight:1.5, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? .85 : .5});
-    m.bindTooltip(`${a.name}: ${s.rate == null || s.months < 6 ? 'not enough months reported' : Math.round(s.rate).toLocaleString() + ' per 100,000'}`, {direction:'top', opacity:.9});
+    const r = Math.max(zoomedOut ? 3.5 : 5, Math.min(22, (zoomedOut ? 1 : 4) + Math.sqrt(a.pop) / 40));
+    const m = L.circleMarker([a.lat + off[0], a.lng + off[1]], {renderer:fbiCanvas, radius:r, color:'#fff', weight:1.2, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? .85 : .5});
+    m.bindTooltip(`${a.name}, ${a.state}: ${s.rate == null || s.months < 6 ? 'not enough months reported' : Math.round(s.rate).toLocaleString() + ' per 100,000'}`, {direction:'top', opacity:.9});
     m.bindPopup(() => fbiPopup(a), {maxWidth:320});
-    m.on('click', e => { if (typeof adding !== 'undefined' && adding) { m.closePopup(); } });
     m.addTo(fbiLayer);
-    if (band) shown++;
+    shown++;
   }
-  const key = $('fbiKey'); key.textContent = '';
-  for (const [, c, label] of FBI_BANDS) { const row = document.createElement('span'), sw = document.createElement('i'); sw.style.background = c; sw.style.borderRadius = '50%'; sw.style.width = '12px'; row.append(sw, label); key.append(row); }
-  const grey = document.createElement('span'), gsw = document.createElement('i'); gsw.style.background = '#adb5bd'; gsw.style.borderRadius = '50%'; gsw.style.width = '12px'; grey.append(gsw, 'Not enough months reported'); key.append(grey);
-  $('st-fbi').textContent = `${shown.toLocaleString()} agencies · 12 months to ${fbiMonth(d.months[end])}` + (d.updated ? ` · checked ${new Date(d.updated).toLocaleDateString()}` : '');
+  fbiKey();
+  const cov = fbiIdx.coverage || {};
+  const pctDone = cov.listed ? Math.min(100, Math.round(cov.checked / cov.listed * 100)) : 100;
+  $('st-fbi').textContent = `${shown.toLocaleString()} agencies in view` + (zoomedOut ? ' (50,000+ people; zoom in for all)' : '') +
+    ` · 12 months to ${fbiMonth(fbiIdx.end)}` + (pctDone < 100 ? ` · nationwide data ${pctDone}% loaded, filling in hourly` : '');
 }
 async function loadFbi(){
-  if (!fbiData) {
+  if (!fbiIdx) {
     $('st-fbi').textContent = 'Loading…';
     try {
-      const r = await fetch('data/fbi.json', {cache:'no-cache'});
-      if (!r.ok) throw new Error(r.status === 404 ? 'waiting for the first daily data run' : 'HTTP ' + r.status);
-      fbiData = await r.json();
+      const r = await fetch(FBI_RAW + 'index.json' + fbiBust());
+      if (!r.ok) throw new Error(r.status === 404 ? 'waiting for the first data run' : 'HTTP ' + r.status);
+      fbiIdx = await r.json();
+      fbiIdx.months.forEach((m, i) => fbiPos[m] = i);
+      fbiEndI = fbiPos[fbiIdx.end] ?? fbiIdx.months.length - 1;
     } catch(e) { $('st-fbi').textContent = 'Not available yet · ' + e.message; return; }
   }
-  if ($('t-fbi').checked) drawFbi();
+  drawFbi();
 }
 $('t-fbi').addEventListener('change', () => {
   const on = $('t-fbi').checked;
   $('sub-fbi').hidden = !on; store.set('on-fbi', on);
-  if (on) { fbiLayer.addTo(map); loadFbi(); } else { map.removeLayer(fbiLayer); $('st-fbi').textContent = 'Off'; }
+  if (on) { fbiLayer.addTo(map); loadFbi(); } else { fbiSeq++; map.removeLayer(fbiLayer); fbiLayer.clearLayers(); $('st-fbi').textContent = 'Off'; }
 });
 $('fbiType').value = store.get('fbiType', 'v');
-$('fbiType').onchange = () => { store.set('fbiType', $('fbiType').value); if ($('t-fbi').checked) drawFbi(); };
+$('fbiType').onchange = () => { store.set('fbiType', $('fbiType').value); drawFbi(); };
+let fbiMoveT;
+map.on('moveend', () => { clearTimeout(fbiMoveT); fbiMoveT = setTimeout(drawFbi, 300); });
 
 /* ---------- US Census (ACS 5-year via Esri Living Atlas) ---------- */
 map.createPane('census'); map.getPane('census').style.zIndex = 310;
