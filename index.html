@@ -92,6 +92,8 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .boatkey i{width:9px;height:9px;border-radius:50%}
 .miltag{display:inline-block;background:#5c7c2a;color:#fff;font-weight:700;font-size:11px;padding:0 6px;border-radius:3px}
 .plane.mil b{background:#5c7c2a;color:#fff}
+.sheetpin{width:16px;height:16px;margin:3px;background:#f76707;border:2px solid #fff;border-radius:3px;transform:rotate(45deg);box-shadow:0 1px 4px rgba(0,0,0,.5);display:grid;place-items:center;cursor:pointer}
+.sheetpin span{transform:rotate(-45deg);color:#fff;font:800 11px/1 "Hanken Grotesk",sans-serif}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -1025,6 +1027,7 @@ if (store.get('on-par', false)) { $('t-par').checked = true; $('sub-par').hidden
 
 /* ---------- my spreadsheet (CSV from a published link or a local file) ---------- */
 const sheetLayer = L.layerGroup().addTo(map);
+const sheetIcon = L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11], popupAnchor:[0,-12], html:'<div class="sheetpin"><span>!</span></div>'});
 const geoCache = new Map();   // place text -> [lat, lng] or null, for this session only
 const pick = (cols, names) => cols.find(c => names.includes(c.toLowerCase().replace(/[^a-z]/g, '')));
 async function geocodePlace(q){
@@ -1039,7 +1042,7 @@ async function geocodePlace(q){
   return p;
 }
 function sheetPopup(row, cols){
-  const title = row[pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name']) || cols[0]] || 'Row';
+  const title = row[pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0]] || 'Row';
   const lines = cols.filter(c => row[c] && String(row[c]).trim()).map(c => {
     const v = String(row[c]).trim();
     const val = /^https?:\/\/\S+$/.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a>` : esc(v.slice(0, 280));
@@ -1067,7 +1070,7 @@ async function plotSheet(text, label){
     // rows at the same place get spread slightly so each stays tappable
     const jitter = () => (Math.random() - 0.5) * 0.004;
     const ll = [p[0] + jitter(), p[1] + jitter()];
-    L.circleMarker(ll, {radius:7, color:'#fff', weight:2, fillColor:'#0b7285', fillOpacity:.9}).bindPopup(() => sheetPopup(row, cols), {maxWidth:300}).addTo(sheetLayer);
+    L.marker(ll, {icon:sheetIcon, zIndexOffset:500, riseOnHover:true, title:String(row[pick(cols, ['hashtag', 'hashtags', 'tag', 'title', 'name', 'category']) || cols[0]] || '').slice(0, 80)}).bindPopup(() => sheetPopup(row, cols), {maxWidth:300}).addTo(sheetLayer);
     bounds.push(ll); placed++;
   }
   $('st-sheet').textContent = `${placed} of ${rows.length} rows on the map from ${label}` + (missed ? ` · ${missed} had no findable location` : '') + ` · ${hhmm(new Date())}`;
