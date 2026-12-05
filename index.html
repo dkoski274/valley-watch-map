@@ -112,6 +112,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .search li span{font-size:13px;color:var(--mute)}
 .search li.on,.search li:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .hitpin{width:22px;height:22px;margin:4px;border-radius:50%;background:#111418;border:4px solid #ffd43b;box-shadow:0 0 0 3px rgba(17,20,24,.35),0 2px 8px rgba(0,0,0,.5)}
+.cenhd{padding-top:8px!important;font-weight:700;color:inherit!important}
 .cenkey{display:grid;gap:3px;font-size:12.5px;color:var(--mute)}
 .cenkey span{display:flex;align-items:center;gap:8px}
 .cenkey i{width:22px;height:12px;border-radius:2px;flex:none}
@@ -198,11 +199,20 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <option value="vacant">Vacant housing</option>
         <option value="kids">Under 18</option>
         <option value="seniors">65 and older</option>
-        <option value="hisp">Hispanic or Latino</option>
         <option value="fb">Foreign-born</option>
+        <optgroup label="Race and ethnicity (share of people)">
+          <option value="r_white">White</option>
+          <option value="hisp">Hispanic or Latino (any race)</option>
+          <option value="r_black">Black or African American</option>
+          <option value="r_asian">Asian</option>
+          <option value="r_aian">American Indian and Alaska Native</option>
+          <option value="r_nhpi">Native Hawaiian and Pacific Islander</option>
+          <option value="r_two">Two or more races</option>
+          <option value="r_other">Some other race</option>
+        </optgroup>
       </select>
       <div class="cenkey" id="cenKey"></div>
-      <p class="note">American Community Survey 5-year estimates from the U.S. Census Bureau, via Esri Living Atlas. States when zoomed out, counties in between, census tracts (neighborhoods of about 4,000 people) up close. Colors compare the areas in view. Tap an area for its full profile. Small areas have wide margins of error.</p>
+      <p class="note">American Community Survey 5-year estimates from the U.S. Census Bureau, via Esri Living Atlas. States when zoomed out, counties in between, census tracts (neighborhoods of about 4,000 people) up close. Colors compare the areas in view. Tap an area for its full profile. Race groups follow the Census convention: each race counts people of that race alone who are not Hispanic, and Hispanic or Latino people of any race are their own group, so the groups add to 100%. Small areas have wide margins of error.</p>
     </div>
 
     <div class="layer">
@@ -790,7 +800,19 @@ const CEN_METRICS = {
   hisp:    {label:'Hispanic or Latino', get:a => a.B03002_calc_pctHispLatE, fmt:pct},
   fb:      {label:'Foreign-born', get:a => a.B05003_calc_pctFBE, fmt:pct},
 };
-const CEN_FIELDS_BASE = 'GEOID,NAME,ALAND,B01001_001E,B01002_001E,B01001_calc_pctLT18E,B01001_calc_pctGE65E,B03002_calc_pctHispLatE,B05003_calc_pctFBE,B19049_001E,B25002_001E,B25002_003E,B25003_calc_pctOwnE,B25058_001E,B25077_001E';
+// race groups follow the Census convention: each race "alone, not Hispanic or Latino", plus Hispanic or Latino of any race, so they add to 100%
+const CEN_RACES = [
+  ['r_white', 'White', 'NHWhite', '003'],
+  ['hisp', 'Hispanic or Latino', 'HispLat', '012'],
+  ['r_black', 'Black or African American', 'Black', '004'],
+  ['r_asian', 'Asian', 'Asian', '006'],
+  ['r_aian', 'American Indian and Alaska Native', 'AIAN', '005'],
+  ['r_nhpi', 'Native Hawaiian and Pacific Islander', 'NHOPI', '007'],
+  ['r_two', 'Two or more races', '2OrMore', '009'],
+  ['r_other', 'Some other race', 'Other', '008'],
+];
+for (const [key, label, pf, cf] of CEN_RACES) CEN_METRICS[key] = {label, get:a => a['B03002_calc_pct' + pf + 'E'], count:a => a['B03002_' + cf + 'E'], fmt:pct};
+const CEN_FIELDS_BASE = CEN_RACES.map(([, , pf, cf]) => `B03002_calc_pct${pf}E,B03002_${cf}E`).join(',') + ',GEOID,NAME,ALAND,B01001_001E,B01002_001E,B01001_calc_pctLT18E,B01001_calc_pctGE65E,B03002_calc_pctHispLatE,B05003_calc_pctFBE,B19049_001E,B25002_001E,B25002_003E,B25003_calc_pctOwnE,B25058_001E,B25077_001E';
 const CEN_COLORS = ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c'];
 let cenSeq = 0, cenFeatures = [], cenLevel = -1, cenVintage = '';
 function cenLevelFor(z){ return z < 5 ? 0 : z < 9 ? 1 : 2; }
@@ -822,7 +844,7 @@ function cenDraw(){
     style: f => { const c = colorOf(m.get(f.properties)); return {color:'#ffffff', weight: cenLevel === 2 ? 0.5 : 0.8, opacity:.8, fillColor: c || '#adb5bd', fillOpacity: c ? 0.55 : 0.15}; },
     onEachFeature: (f, layer) => {
       const a = f.properties;
-      layer.bindTooltip(`${cenName(a, true)}: ${m.fmt(m.get(a)) || 'no data'}`, {sticky:true, direction:'top', opacity:.9});
+      layer.bindTooltip(`${cenName(a, true)}: ${m.fmt(m.get(a)) || 'no data'}${m.count && m.count(a) != null ? ` (${Math.round(m.count(a)).toLocaleString()} people)` : ''}`, {sticky:true, direction:'top', opacity:.9});
       layer.on('click', e => { if (typeof adding !== 'undefined' && adding) return; cenPopup(a, e.latlng); });
       layer.on('mouseover', () => layer.setStyle({weight:2})).on('mouseout', () => layer.setStyle({weight: cenLevel === 2 ? 0.5 : 0.8}));
     }
@@ -860,9 +882,10 @@ async function cenPopup(a, latlng){
     ['Median rent', a.B25058_001E != null ? usd(a.B25058_001E) + '/mo' : ''],
     ['Homeownership', pct(a.B25003_calc_pctOwnE)],
     ['Vacant housing', CEN_METRICS.vacant.fmt(CEN_METRICS.vacant.get(a))],
-    ['Hispanic or Latino', pct(a.B03002_calc_pctHispLatE)],
     ['Foreign-born', pct(a.B05003_calc_pctFBE)],
-  ].filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  ].filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')
+    + '<tr><th colspan="2" class="cenhd">Race and ethnicity</th></tr>'
+    + CEN_RACES.map(([key, label]) => { const m = CEN_METRICS[key], v = m.get(a), c = m.count(a); return v == null ? '' : `<tr><th>${esc(label)}</th><td>${esc(pct(v))}${c != null ? ` · ${Math.round(c).toLocaleString()}` : ''}</td></tr>`; }).join('');
   const html = extra => `<div class="pp ctrypop"><b>${esc(cenName(a, false))}</b><span class="note">ACS 5-year estimates${cenVintage ? ' ' + esc(cenVintage) : ''}</span><table>${rows(extra)}</table><a href="https://data.census.gov/profile?g=${encodeURIComponent(profile)}" target="_blank" rel="noopener">Full profile on census.gov</a></div>`;
   const pop = L.popup({maxWidth:320}).setLatLng(latlng).setContent(html({})).openOn(map);
   const one = async (svc, field) => {
