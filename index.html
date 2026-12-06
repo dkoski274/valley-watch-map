@@ -80,6 +80,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .crimepop .cdot{width:10px;height:10px;border-radius:50%;margin-top:5px}
 .crimepop .note{display:block;margin:2px 0 0}
 .sorpin{width:24px;height:24px;border-radius:6px;background:#334155;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);color:#fff;font:700 11px/20px "Hanken Grotesk",sans-serif;text-align:center}
+.sorpin.v{background:#9a3412}.sorpin.sv{background:linear-gradient(135deg,#334155 50%,#9a3412 50%)}
 .sorpop ul{list-style:none;margin:8px 0;padding:0;max-height:220px;overflow-y:auto;display:grid;gap:8px}
 .sorpop li{font-size:13.5px;border-left:3px solid #334155;padding-left:8px}
 .sorpop .note{display:block;color:#5d6672;font-size:12px}
@@ -298,7 +299,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 
     <div class="layer">
       <span class="dot" style="background:#334155"></span>
-      <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · Idaho only, live from the state</span></span>
+      <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · Idaho and Montana, live from the states</span></span>
       <label class="sw"><input type="checkbox" id="t-sor"><span></span></label>
     </div>
     <div class="sub" id="sub-sor" hidden>
@@ -306,7 +307,12 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <select id="sorRad" aria-label="Search radius"><option value="1">Within 1 mile</option><option value="3" selected>Within 3 miles</option><option value="5">Within 5 miles</option></select>
         <button type="button" id="sorHere">Search here</button>
       </div>
-      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Other states, linked rather than plotted: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
+      <select id="sorMtType" aria-label="Montana offender types" style="width:100%">
+        <option value="all">Montana: sexual and violent offenders</option>
+        <option value="sexual">Montana: sexual offenders only</option>
+        <option value="violent">Montana: violent offenders only</option>
+      </select>
+      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Montana pins come live from the <a href="https://app.doj.mt.gov/apps/svow/" target="_blank" rel="noopener">Montana Sexual or Violent Offender Registry</a> for the area in view (zoom in to a town); Montana also registers violent offenders (dark orange pins). The registry does not independently verify registration information, and anyone who uses it to injure, harass or commit a criminal act against any person may be subject to criminal prosecution. Other states, linked rather than plotted: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
     </div>
 
     <div class="layer">
@@ -1353,8 +1359,64 @@ async function waCityLink(c){
   else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho only');
   waLastCity = city;
 }
-const sorIcon = n => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
-  html:`<div class="sorpin">${n > 1 ? n : 'R'}</div>`});
+const sorIcon = (n, kind) => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
+  html:`<div class="sorpin${kind ? ' ' + kind : ''}">${n > 1 ? n : kind === 'v' ? 'V' : 'R'}</div>`});
+// Montana publishes its registry as a public ArcGIS service, so it is queried directly for the area in view.
+const MT_SVOR = 'https://services.arcgis.com/lnWnvGNQtyvDCFPs/arcgis/rest/services/Montana_SVOR_Web/FeatureServer';
+const MONTANA = L.latLngBounds([44.35, -116.06], [49.01, -104.03]);
+let mtSeq = 0;
+function mtPopup(l, when){
+  const items = l.people.map(p => {
+    const flags = String(p.DESIGNATION || '').split(',').map(x => x.trim()).filter(Boolean);
+    const typ = p.OFF_TYP === 'SEXUAL/VIOLENT' ? 'Sexual and violent offender' : p.OFF_TYP === 'VIOLENT' ? 'Violent offender' : 'Sexual offender';
+    const tier = p.TIER_LVL != null && p.TIER_LVL !== '' && +p.TIER_LVL > 0 ? ` · Tier ${p.TIER_LVL} (${['', 'low', 'moderate', 'high'][+p.TIER_LVL] || ''} risk)` : '';
+    return `<li><b>${esc(typ)}${esc(tier)}</b>${flags.length ? '<br>' + esc(flags.join(' · ')) : ''}<br><span class="mtconv" data-sid="${esc(p.PERS_SID)}">Loading conviction…</span><br><a href="https://app.doj.mt.gov/apps/svow/offender-details.aspx?RecordKey=${encodeURIComponent(p.PERS_SID)}" target="_blank" rel="noopener">Official registry record</a></li>`;
+  }).join('');
+  return `<div class="pp sorpop"><b>${l.people.length} registered offender${l.people.length > 1 ? 's' : ''} at this location${l.people.length >= 10 ? ' (likely a shelter, facility or transient address)' : ''}</b><ul>${items}</ul><span class="note">Live from the Montana DOJ registry · ${esc(when)}. Position may not be exact.</span></div>`;
+}
+async function mtConvictions(el){
+  const spans = [...el.querySelectorAll('.mtconv[data-sid]')];
+  if (!spans.length) return;
+  const sids = [...new Set(spans.map(s => s.dataset.sid))].filter(x => /^[A-Z0-9]+$/.test(x));
+  try {
+    const q = new URLSearchParams({where:`PERS_SID IN (${sids.map(x => `'${x}'`).join(',')})`, outFields:'PERS_SID,MT_STAT_DESCR,SENT_DT,CNTS', orderByFields:'SENT_DT DESC', f:'json'});
+    const j = await (await fetchT(`${MT_SVOR}/7/query?` + q)).json();
+    const by = {};
+    for (const f of j.features || []) (by[f.attributes.PERS_SID] ||= []).push(f.attributes);
+    for (const sp of spans) {
+      const c = by[sp.dataset.sid] || [];
+      sp.textContent = c.length ? 'Convicted: ' + c.slice(0, 3).map(x => titleOff(x.MT_STAT_DESCR || 'offense not listed') + (x.SENT_DT ? ` (${String(x.SENT_DT).slice(0, 4)})` : '')).join('; ') : 'Conviction not listed';
+    }
+  } catch(e) { spans.forEach(sp => sp.textContent = 'Conviction details unavailable'); }
+}
+async function loadMt(){
+  const my = ++mtSeq;
+  if (map.getZoom() < 10) { sorLayer.clearLayers(); $('st-sor').textContent = 'Montana: zoom in to a town to see registrants'; return; }
+  const b = map.getBounds().pad(0.1), type = $('sorMtType').value;
+  const where = type === 'sexual' ? "OFF_TYP IN ('SEXUAL','SEXUAL/VIOLENT')" : type === 'violent' ? "OFF_TYP IN ('VIOLENT','SEXUAL/VIOLENT')" : '1=1';
+  $('st-sor').textContent = 'Searching the Montana registry…';
+  try {
+    const feats = await agol(`${MT_SVOR}/0`, {where, ...envParams([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]), outFields:'OFF_TYP,TIER_LVL,DESIGNATION,PERS_SID,LOC_ID', resultRecordCount:'2000'});
+    if (my !== mtSeq) return;
+    sorLayer.clearLayers();
+    const when = hhmm(new Date()), places = new Map();
+    for (const f of feats) {
+      if (!f.geometry) continue;
+      const [lng, lat] = f.geometry.coordinates, k = lat.toFixed(5) + ',' + lng.toFixed(5);
+      (places.get(k) || places.set(k, {lat, lng, people:[]}).get(k)).people.push(f.properties);
+    }
+    for (const l of places.values()) {
+      const types = new Set(l.people.map(p => p.OFF_TYP));
+      const kind = types.has('SEXUAL/VIOLENT') || (types.has('SEXUAL') && types.has('VIOLENT')) ? 'sv' : types.has('VIOLENT') ? 'v' : '';
+      L.marker([l.lat, l.lng], {icon:sorIcon(l.people.length, kind)}).bindPopup(() => mtPopup(l, when), {maxWidth:300})
+        .on('popupopen', e => mtConvictions(e.popup.getElement())).addTo(sorLayer);
+    }
+    const sex = feats.filter(f => /SEXUAL/.test(f.properties.OFF_TYP)).length, vio = feats.filter(f => /VIOLENT/.test(f.properties.OFF_TYP)).length;
+    $('st-sor').textContent = `Montana: ${feats.length} in view (${sex} sexual, ${vio} violent; some are both) · live ${when}`;
+  } catch(e) { if (my === mtSeq) $('st-sor').textContent = 'Montana registry search failed: ' + e.message; }
+}
+$('sorMtType').value = store.get('sorMtType', 'all');
+$('sorMtType').onchange = () => { store.set('sorMtType', $('sorMtType').value); loadSor(true); };
 const titleOff = s => String(s || '').toLowerCase().replace(/\b(u)\/(\d+)/g, 'under $2').replace(/(^|\s)\S/g, c => c.toUpperCase());
 function sorPopup(l, when){
   const items = l.people.map(p => `<li>${p.offenses.map(o => esc(titleOff(o))).join('<br>') || 'Offense not listed'}<br><a href="https://apps.isp.idaho.gov/sor_id/SOR?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Official registry record</a></li>`).join('');
@@ -1363,6 +1425,11 @@ function sorPopup(l, when){
 async function loadSor(force){
   if (!$('t-sor').checked) return;
   const c = map.getCenter();
+  if (MONTANA.contains(c)) {
+    let region = '';
+    try { const g = await (await fetchT(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${c.lng.toFixed(5)},${c.lat.toFixed(5)}&f=json`, 10000, 1)).json(); region = (g.address && g.address.Region) || ''; } catch(e) {}
+    if (region === 'Montana') { sorLast = null; return loadMt(); }
+  }
   if (!IDAHO.contains(c)) {
     sorLayer.clearLayers(); sorLast = null;
     return waCityLink(c);
@@ -1400,7 +1467,7 @@ $('t-sor').addEventListener('change', () => {
   const on = $('t-sor').checked;
   $('sub-sor').hidden = !on;
   if (on) { sorLayer.addTo(map); loadSor(true); }
-  else { map.removeLayer(sorLayer); sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Off · Idaho only, live from the state'; }
+  else { map.removeLayer(sorLayer); sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Off · Idaho and Montana, live from the states'; }
 });
 $('sorRad').onchange = () => loadSor(true);
 $('sorHere').onclick = () => loadSor(true);
