@@ -306,7 +306,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <select id="sorRad" aria-label="Search radius"><option value="1">Within 1 mile</option><option value="3" selected>Within 3 miles</option><option value="5">Within 5 miles</option></select>
         <button type="button" id="sorHere">Search here</button>
       </div>
-      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Washington: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">statewide search</a>.</p>
+      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Other states, linked rather than plotted: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
     </div>
 
     <div class="layer">
@@ -1332,25 +1332,25 @@ let sorLast = null, sorBusy = false;
 const WASH = L.latLngBounds([45.54, -124.85], [49.0, -116.92]);
 const WA_ALL = 'https://www.icrimewatch.net/index.php?AgencyID=54473';
 let waLastCity = '';
+// Outside Idaho, link to each state's official registry instead of plotting it:
+// Washington's blocks automated searches; California requires every visitor to accept its legal disclaimer first.
+const SOR_LINKS = {
+  Washington: {all: WA_ALL, city: city => `https://www.icrimewatch.net/results.php?AgencyID=54473&SubmitNameSearch=1&OfndrLast=&OfndrFirst=&OfndrCity=${encodeURIComponent(city)}&AllCity=`},
+  California: {all: 'https://meganslaw.ca.gov/', label: 'Open California\'s Megan\'s Law map search', note: ' (accept the state\'s disclaimer, then search this area)'},
+  Oregon: {all: 'https://sexoffenders.oregon.gov/', label: 'Open the Oregon registry', note: ' (lists only the highest-risk offenders)'},
+};
 async function waCityLink(c){
-  // Washington's registry blocks automated searches, so link to the official list for the city in view.
-  let city = '';
+  let city = '', region = '';
   try {
     const g = await (await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${c.lng.toFixed(5)},${c.lat.toFixed(5)}&f=json`)).json();
-    city = (g.address && g.address.City) || '';
+    city = (g.address && g.address.City) || ''; region = (g.address && g.address.Region) || '';
   } catch(e) {}
-  const st = $('st-sor');
+  const st = $('st-sor'), info = SOR_LINKS[region];
   st.textContent = '';
-  if (city) {
-    const url = `https://www.icrimewatch.net/results.php?AgencyID=54473&SubmitNameSearch=1&OfndrLast=&OfndrFirst=&OfndrCity=${encodeURIComponent(city)}&AllCity=`;
-    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
-    a.textContent = `Open the official list for ${city}`;
-    st.append('Washington: ', a, ' (pins are Idaho only)');
-  } else {
-    const a = document.createElement('a'); a.href = WA_ALL; a.target = '_blank'; a.rel = 'noopener';
-    a.textContent = 'Open the Washington statewide search';
-    st.append(a, ' (pins are Idaho only)');
-  }
+  const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
+  if (!info) { st.append('Pins are Idaho only · ', link('https://www.nsopw.gov/', 'National registry search (all states)')); return; }
+  if (info.city && city) st.append(`${region}: `, link(info.city(city), `Open the official list for ${city}`), ' (pins are Idaho only)');
+  else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho only');
   waLastCity = city;
 }
 const sorIcon = n => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
@@ -1365,8 +1365,7 @@ async function loadSor(force){
   const c = map.getCenter();
   if (!IDAHO.contains(c)) {
     sorLayer.clearLayers(); sorLast = null;
-    if (WASH.contains(c)) return waCityLink(c);
-    $('st-sor').textContent = 'Pins are Idaho only'; return;
+    return waCityLink(c);
   }
   if (map.getZoom() < 10) { $('st-sor').textContent = 'Zoom in to a town to search'; return; }
   const rad = +$('sorRad').value;
