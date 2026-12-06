@@ -757,7 +757,7 @@ function drawCrime(){
 // Dense cities (Memphis, Kansas City) would paint solid red at a fixed scale, so the top of the color
 // scale follows the busiest spots in view: roughly the 98th percentile of the heat grid's cells.
 function tuneHeat(){
-  const pts = crimeHeat._latlngs || [], b = map.getBounds().pad(0.1), z = map.getZoom(), cell = crimeHeat.options.radius / 2;
+  const pts = crimeHeat._latlngs || [], b = map.getBounds().pad(0.1), z = map.getZoom(), cell = (crimeHeat.options.radius + crimeHeat.options.blur) / 2;
   const k = 1 / Math.pow(2, Math.max(0, Math.min(12, crimeHeat.options.maxZoom - z))), grid = new Map();
   for (const p of pts) {
     if (!b.contains(p)) continue;
@@ -765,9 +765,12 @@ function tuneHeat(){
     grid.set(key, (grid.get(key) || 0) + p[2]);
   }
   const v = [...grid.values()].sort((a, c) => a - c);
-  crimeHeat.options.max = v.length ? Math.max(1, v[Math.floor(v.length * .98)] * k) : 1;
-  // every filled cell is drawn at least this opaque, so where nearly every cell has reports the floor must drop or the whole city turns one color
-  crimeHeat.options.minOpacity = Math.max(.02, Math.min(.35, .35 * 1200 / Math.max(1, v.length)));
+  // every filled cell is drawn at least minOpacity, so where nearly every cell has reports that floor has to drop or the whole city turns one color
+  const max = v.length ? Math.max(1, v[Math.floor(v.length * .98)] * k) : 1, minOpacity = Math.max(.02, Math.min(.35, .35 * 1200 / Math.max(1, v.length)));
+  if (max !== crimeHeat.options.max || minOpacity !== crimeHeat.options.minOpacity) {
+    L.setOptions(crimeHeat, {max, minOpacity});
+    if (crimeHeat._heat) crimeHeat._updateOptions();   // leaflet.heat only hands max to its canvas here
+  }
 }
 map.on('zoomend', () => { if (crimeHeat._map) { tuneHeat(); crimeHeat.redraw(); } });
 function drawHot(rows){
