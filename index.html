@@ -65,10 +65,20 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .hot button i{position:absolute;left:0;top:0;bottom:0;background:color-mix(in srgb,var(--crime) 18%,transparent)}
 .hot b,.hot em{position:relative;font-style:normal}
 .hot em{font-variant-numeric:tabular-nums;font-weight:700}
-.pins{display:grid;gap:4px}
-.pins div{display:flex;align-items:center;gap:8px}
-.pins span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.pins{display:grid;gap:2px}
+.pinrow{display:flex;align-items:center;gap:8px;padding-left:4px}
+.pinrow span[data-go]{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .pins button{min-height:30px;padding:3px 9px;font-size:13px}
+.pfolder{border-top:1px solid var(--line);padding:4px 0}
+.pfhead{display:flex;align-items:center;gap:8px;min-height:40px}
+.pfname{flex:1;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;text-align:left;font:inherit;font-weight:700;color:inherit;cursor:pointer;min-width:0}
+.pfname b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pfname::before{content:"";flex:none;width:6px;height:6px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(-45deg);transition:transform .15s}
+.pfolder.open .pfname::before{transform:rotate(45deg)}
+.pfname em{font-style:normal;font-weight:600;font-size:12px;color:var(--mute)}
+.pflist{display:grid;gap:2px;padding:2px 0 6px 18px;max-height:320px;overflow-y:auto}
+.pfolder.off .pfname b{color:var(--mute)}
+.pins button.danger{background:#c92a2a;color:#fff;border-color:#c92a2a}
 .note{font-size:12.5px;color:var(--mute);margin:4px 0 0}
 .note a{color:inherit}
 .alerts{display:grid;gap:6px}
@@ -2792,6 +2802,12 @@ const COLORS = {Purple:'#7c3aed', Red:'#e11d48', Green:'#16a34a', Orange:'#ea580
 let pins = store.get('pins', []);
 // save without each pin's live map marker (it can't be stored)
 const persistPins = () => store.set('pins', pins.map(({_m, ...p}) => p));
+// folders: pins imported together share a folder; folders can be hidden
+const DROPPED = 'Dropped pins';
+const folderOf = p => p.folder || DROPPED;
+let pinFolders = store.get('pinFolders', {});   // {name: {hidden, open}}
+const folderHidden = f => !!(pinFolders[f] && pinFolders[f].hidden);
+const setFolder = (f, k, v) => { pinFolders[f] = {...(pinFolders[f] || {}), [k]: v}; store.set('pinFolders', pinFolders); };
 const pinLayer = L.layerGroup().addTo(map);
 const pinIcon = (col, letter) => letter
   ? L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13], popupAnchor:[0,-12],
@@ -2800,44 +2816,70 @@ const pinIcon = (col, letter) => letter
       html:`<svg width="26" height="34" viewBox="0 0 26 34"><path d="M13 33C13 33 2 20 2 12.5a11 11 0 0 1 22 0C24 20 13 33 13 33z" fill="${col}" stroke="#fff" stroke-width="2"/><circle cx="13" cy="12.5" r="4" fill="#fff"/></svg>`});
 // Costco pins (imported earlier, named "Costco ...") get a red C badge
 // and are locked so a stray touch can't drag them (unlock from the pin's popup)
-{ let changed = false; for (const p of pins) if (/^Costco\b/.test(p.name || '')) { if (!p.letter) { p.letter = 'C'; p.color = COLORS.Red; changed = true; } if (p.locked === undefined) { p.locked = true; changed = true; } } if (changed) persistPins(); }
+{ let changed = false; for (const p of pins) if (/^Costco\b/.test(p.name || '')) { if (!p.letter) { p.letter = 'C'; p.color = COLORS.Red; changed = true; } if (p.locked === undefined) { p.locked = true; changed = true; } if (!p.folder) { p.folder = 'Costco Warehouses'; changed = true; } } if (changed) persistPins(); }
 function savePins(){ persistPins(); drawPins(); }
 function pinForm(p){
-  return `<div class="pp"><form data-id="${p.id}"><input type="text" name="name" value="${esc(p.name)}" placeholder="Name" aria-label="Pin name"><input type="text" name="note" value="${esc(p.note||'')}" placeholder="Note" aria-label="Note"><select name="color" aria-label="Color">${Object.entries(COLORS).map(([k,v])=>`<option value="${v}"${v===p.color?' selected':''}>${k}</option>`).join('')}</select><label class="row"><input type="checkbox" name="locked"${p.locked ? ' checked' : ''}> Lock position (can't be dragged)</label><div class="row"><button class="primary">Save</button><button type="button" data-del="${p.id}">Delete</button></div></form></div>`;
+  return `<div class="pp"><form data-id="${p.id}"><input type="text" name="name" value="${esc(p.name)}" placeholder="Name" aria-label="Pin name"><input type="text" name="note" value="${esc(p.note||'')}" placeholder="Note" aria-label="Note"><input type="text" name="folder" value="${esc(folderOf(p))}" placeholder="Folder" aria-label="Folder" list="pinFolderList"><select name="color" aria-label="Color">${Object.entries(COLORS).map(([k,v])=>`<option value="${v}"${v===p.color?' selected':''}>${k}</option>`).join('')}</select><label class="row"><input type="checkbox" name="locked"${p.locked ? ' checked' : ''}> Lock position (can't be dragged)</label><div class="row"><button class="primary">Save</button><button type="button" data-del="${p.id}">Delete</button></div></form></div>`;
 }
 function drawPins(){
   pinLayer.clearLayers();
   for (const p of pins) {
-    const m = L.marker([p.lat, p.lng], {icon:pinIcon(p.color, p.letter), draggable:!p.locked}).bindPopup(pinForm(p)).addTo(pinLayer);
+    p._m = null;
+    if (folderHidden(folderOf(p))) continue;
+    const m = L.marker([p.lat, p.lng], {icon:pinIcon(p.color, p.letter), draggable:!p.locked}).bindPopup(() => pinForm(p)).addTo(pinLayer);
     m.on('dragend', () => { const ll = m.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; persistPins(); });
     p._m = m;
   }
-  $('pins').innerHTML = pins.length ? pins.map(p => `<div><span class="dot" style="background:${esc(p.color)}"></span><span data-go="${p.id}">${esc(p.name || 'Untitled pin')}${p.locked ? ' 🔒' : ''}</span><button data-del="${p.id}">Delete</button></div>`).join('')
-    : '<p class="note">Tap ＋ then tap the map to drop a pin. Drag pins to move them; lock a pin from its popup to keep it in place.</p>';
+  const groups = new Map();
+  for (const p of pins) { const f = folderOf(p); (groups.get(f) || groups.set(f, []).get(f)).push(p); }
+  const names = [...groups.keys()].sort((a, b) => (a === DROPPED) - (b === DROPPED) || a.localeCompare(b));
+  for (const f of Object.keys(pinFolders)) if (!groups.has(f)) delete pinFolders[f];
+  $('pins').innerHTML = pins.length ? names.map(f => {
+    const list = groups.get(f), hidden = folderHidden(f), open = !!(pinFolders[f] && pinFolders[f].open);
+    const rows = open ? list.map(p => `<div class="pinrow"><span class="dot" style="background:${esc(p.color)}"></span><span data-go="${p.id}">${esc(p.name || 'Untitled pin')}${p.locked ? ' 🔒' : ''}</span><button data-del="${p.id}">Delete</button></div>`).join('') : '';
+    return `<div class="pfolder${open ? ' open' : ''}${hidden ? ' off' : ''}" data-folder="${esc(f)}">
+      <div class="pfhead"><label class="sw" title="Show or hide this folder"><input type="checkbox" data-ftoggle="${esc(f)}"${hidden ? '' : ' checked'} aria-label="Show ${esc(f)}"><span></span></label>
+        <button type="button" class="pfname" data-fopen="${esc(f)}" aria-expanded="${open}"><b>${esc(f)}</b><em>${list.length.toLocaleString()}</em></button>
+        <button type="button" data-fdel="${esc(f)}">Delete folder</button></div>
+      ${open ? `<div class="pflist">${rows}</div>` : ''}</div>`;
+  }).join('') + `<datalist id="pinFolderList">${names.map(f => `<option value="${esc(f)}">`).join('')}</datalist>`
+    : '<p class="note">Tap ＋ then tap the map to drop a pin, or Import a spreadsheet or GeoJSON (each file becomes a folder). Lock a pin from its popup to keep it in place.</p>';
 }
+$('pins').addEventListener('change', e => { const t = e.target.closest('[data-ftoggle]'); if (!t) return; setFolder(t.dataset.ftoggle, 'hidden', !t.checked); drawPins(); });
+$('pins').addEventListener('click', e => {
+  const o = e.target.closest('[data-fopen]');
+  if (o) { const f = o.dataset.fopen; setFolder(f, 'open', !(pinFolders[f] && pinFolders[f].open)); drawPins(); return; }
+  const d = e.target.closest('[data-fdel]');
+  if (d) {
+    const f = d.dataset.fdel, n = pins.filter(p => folderOf(p) === f).length;
+    if (!d.dataset.armed) { d.dataset.armed = '1'; d.textContent = `Delete ${n.toLocaleString()} pin${n > 1 ? 's' : ''}?`; d.classList.add('danger'); setTimeout(() => { if (d.isConnected) { delete d.dataset.armed; d.textContent = 'Delete folder'; d.classList.remove('danger'); } }, 4000); return; }
+    pins = pins.filter(p => folderOf(p) !== f); delete pinFolders[f]; store.set('pinFolders', pinFolders); map.closePopup(); savePins(); toast(`Deleted ${f}`);
+  }
+});
 let adding = false;
 $('addPin').onclick = () => { adding = !adding; $('addPin').classList.toggle('on', adding); if (adding) toast('Tap the map to drop a pin', 3000); };
 map.on('click', e => {
   if (!adding) return;
   adding = false; $('addPin').classList.remove('on');
-  const p = {id:Date.now().toString(36), lat:e.latlng.lat, lng:e.latlng.lng, name:'New pin', note:'', color:COLORS.Purple};
+  const p = {id:Date.now().toString(36), lat:e.latlng.lat, lng:e.latlng.lng, name:'New pin', note:'', color:COLORS.Purple, folder:DROPPED};
+  if (folderHidden(DROPPED)) setFolder(DROPPED, 'hidden', false);
   pins.push(p); savePins(); p._m.openPopup();
 });
 document.addEventListener('submit', e => {
   const f = e.target; if (!f.dataset.id) return;
   e.preventDefault();
   const p = pins.find(x => x.id === f.dataset.id); if (!p) return;
-  p.name = f.name.value.trim(); p.note = f.note.value.trim(); p.color = f.color.value; p.locked = !!(f.locked && f.locked.checked);
+  p.name = f.name.value.trim(); p.note = f.note.value.trim(); p.color = f.color.value; p.locked = !!(f.locked && f.locked.checked); p.folder = (f.folder && f.folder.value.trim()) || DROPPED; if (folderHidden(p.folder)) setFolder(p.folder, 'hidden', false);
   map.closePopup(); savePins();
 });
 document.addEventListener('click', e => {
   const del = e.target.closest('[data-del]');
   if (del) { pins = pins.filter(p => p.id !== del.dataset.del); map.closePopup(); savePins(); toast('Pin deleted'); return; }
   const go = e.target.closest('[data-go]');
-  if (go) { const p = pins.find(x => x.id === go.dataset.go); if (p) { map.flyTo([p.lat, p.lng], 16); setTimeout(() => p._m.openPopup(), 900); } }
+  if (go) { const p = pins.find(x => x.id === go.dataset.go); if (p) { if (folderHidden(folderOf(p))) { setFolder(folderOf(p), 'hidden', false); drawPins(); } map.flyTo([p.lat, p.lng], 16); setTimeout(() => p._m && p._m.openPopup(), 900); } }
 });
 $('exportPins').onclick = () => {
-  const gj = {type:'FeatureCollection', features:pins.map(p => ({type:'Feature', geometry:{type:'Point', coordinates:[p.lng, p.lat]}, properties:{name:p.name, note:p.note, color:p.color, ...(p.letter ? {letter:p.letter} : {}), ...(p.locked ? {locked:true} : {})}}))};
+  const gj = {type:'FeatureCollection', features:pins.map(p => ({type:'Feature', geometry:{type:'Point', coordinates:[p.lng, p.lat]}, properties:{name:p.name, note:p.note, color:p.color, ...(p.letter ? {letter:p.letter} : {}), ...(p.locked ? {locked:true} : {}), folder:folderOf(p)}}))};
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(gj, null, 1)], {type:'application/geo+json'}));
   a.download = 'my-pins.geojson'; a.click();
@@ -2845,6 +2887,7 @@ $('exportPins').onclick = () => {
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async e => {
   const file = e.target.files[0];
+  const fileFolder = (file.name || 'Imported pins').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\s*\(\d+\)$/, '').trim() || 'Imported pins';
   const colorOf = c => { if (!c) return COLORS.Purple; if (Object.values(COLORS).includes(c)) return c; const k = Object.keys(COLORS).find(k => k.toLowerCase() === String(c).trim().toLowerCase()); return k ? COLORS[k] : COLORS.Purple; };
   try {
     const text = await file.text();
@@ -2856,21 +2899,22 @@ $('importFile').onchange = async e => {
       const find = re => cols.find(c => re.test(c.trim()));
       const latC = find(/^(lat|latitude|y)$|latitude/i), lngC = find(/^(lng|lon|long|longitude|x)$|longitude/i);
       if (!latC || !lngC) throw new Error('no latitude/longitude columns');
-      const nameC = find(/^(name|title|label)$/i) || cols.find(c => c !== latC && c !== lngC), colC = find(/^colou?r$/i), letC = find(/^(icon|letter)$/i), lockC = find(/^lock(ed)?$/i);
-      const skip = new Set([latC, lngC, nameC, colC, letC, lockC]);
+      const nameC = find(/^(name|title|label)$/i) || cols.find(c => c !== latC && c !== lngC), colC = find(/^colou?r$/i), letC = find(/^(icon|letter)$/i), lockC = find(/^lock(ed)?$/i), folC = find(/^(folder|group|layer)$/i);
+      const skip = new Set([latC, lngC, nameC, colC, letC, lockC, folC]);
       for (const r of rows) {
         const lat = parseFloat(r[latC]), lng = parseFloat(r[lngC]);
         if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
         const note = cols.filter(c => !skip.has(c) && String(r[c] || '').trim()).map(c => `${c}: ${String(r[c]).trim()}`).join(' · ');
         const name = String(r[nameC] || 'Pin').slice(0, 120), costco = /^Costco\b/.test(name);
         const letter = (letC && String(r[letC] || '').trim().slice(0, 2)) || (costco ? 'C' : '');
-        pins.push({id:Math.random().toString(36).slice(2), lat, lng, name, note:note.slice(0, 600), color: colC && r[colC] ? colorOf(r[colC]) : costco ? COLORS.Red : COLORS.Purple, ...(letter ? {letter} : {}), ...(lockC ? (/^(y|yes|true|1|locked)$/i.test(String(r[lockC] || '').trim()) ? {locked:true} : {}) : costco ? {locked:true} : {})}); added++;
+        pins.push({id:Math.random().toString(36).slice(2), lat, lng, name, note:note.slice(0, 600), color: colC && r[colC] ? colorOf(r[colC]) : costco ? COLORS.Red : COLORS.Purple, ...(letter ? {letter} : {}), ...(lockC ? (/^(y|yes|true|1|locked)$/i.test(String(r[lockC] || '').trim()) ? {locked:true} : {}) : costco ? {locked:true} : {}), folder:(folC && String(r[folC] || '').trim()) || fileFolder}); added++;
       }
     } else {
       const gj = JSON.parse(text);
-      for (const f of gj.features || []) if (f.geometry?.type === 'Point') { pins.push({id:Math.random().toString(36).slice(2), lng:+f.geometry.coordinates[0], lat:+f.geometry.coordinates[1], name:String(f.properties?.name||'Pin'), note:String(f.properties?.note||''), color:colorOf(f.properties?.color), ...(f.properties?.letter ? {letter:String(f.properties.letter).slice(0, 2)} : {}), ...(f.properties?.locked ? {locked:true} : {})}); added++; }
+      for (const f of gj.features || []) if (f.geometry?.type === 'Point') { pins.push({id:Math.random().toString(36).slice(2), lng:+f.geometry.coordinates[0], lat:+f.geometry.coordinates[1], name:String(f.properties?.name||'Pin'), note:String(f.properties?.note||''), color:colorOf(f.properties?.color), ...(f.properties?.letter ? {letter:String(f.properties.letter).slice(0, 2)} : {}), ...(f.properties?.locked ? {locked:true} : {}), folder:String(f.properties?.folder || fileFolder)}); added++; }
     }
-    savePins(); toast(added ? `${added.toLocaleString()} pins imported` : 'No pins with coordinates found in that file');
+    if (folderHidden(fileFolder)) setFolder(fileFolder, 'hidden', false);
+    savePins(); toast(added ? `${added.toLocaleString()} pins imported into “${fileFolder}”` : 'No pins with coordinates found in that file');
   } catch(err) { toast('Couldn’t read that file: use a GeoJSON of points or a CSV with latitude and longitude columns'); }
   e.target.value = '';
 };
