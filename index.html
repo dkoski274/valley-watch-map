@@ -2535,14 +2535,14 @@ map.on('moveend', () => { clearTimeout(grMoveT); grMoveT = setTimeout(grRegionSy
 {
   const groups = [...document.querySelectorAll('.lgroup')];
   for (const g of groups) {
-    // drop-downs start closed; open the ones left open last time or that have a layer on
-    const saved = store.get('grp-' + g.id, null);
-    if (saved === true || (saved === null && g.querySelector('.layer input[type=checkbox]:checked'))) g.open = true;
-    g.addEventListener('toggle', () => store.set('grp-' + g.id, g.open));
+    // drop-downs start closed; open the ones you opened last time (only your own taps are remembered)
+    const key = 'drop-' + g.id;
+    if (store.get(key, null) === true) g.open = true;
+    g.querySelector('summary').addEventListener('click', () => setTimeout(() => store.set(key, g.open), 0));
   }
-  const count = () => { for (const g of groups) { const n = g.querySelectorAll('.layer input[type=checkbox]:checked').length; const el = g.querySelector('.gcount'); el.textContent = n ? `${n} on` : ''; el.classList.toggle('on', n > 0); } };
+  const count = () => { for (const g of groups) { const n = g.querySelectorAll('.layer > label input[type=checkbox]:checked').length; const el = g.querySelector('.gcount'); el.textContent = n ? `${n} on` : ''; el.classList.toggle('on', n > 0); } };
   document.getElementById('panel').addEventListener('change', count);
-  const openActive = () => { for (const g of groups) if (!g.open && store.get('grp-' + g.id, null) === null && g.querySelector('.layer input[type=checkbox]:checked')) g.open = true; };
+  const openActive = () => { for (const g of groups) if (!g.open && store.get('drop-' + g.id, null) === null && g.querySelector('.layer > label input[type=checkbox]:checked')) g.open = true; };
   setTimeout(() => { count(); openActive(); }, 0); setTimeout(() => { count(); openActive(); }, 1500);
 }
 /* ---------- layer switching + refresh loops ---------- */
