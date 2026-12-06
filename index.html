@@ -146,6 +146,17 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .gatebtns .gateyes{background:#334155;color:#fff;border:0}
 .linkbtn{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(66px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
+.lchlist{display:grid;gap:6px;margin:4px 0 6px;max-height:340px;overflow-y:auto}
+.lchrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;text-align:left;background:none;border:1px solid rgba(128,128,128,.3);border-radius:8px;padding:7px 9px;font:inherit;color:inherit;cursor:pointer}
+.lchrow:hover{border-color:#f76707}
+.lchrow .lchw{grid-column:1/-1;font-size:12px;opacity:.75}
+.lchrow b{font-size:14px;font-weight:600}
+.lchrow .lchs{grid-column:1;font-size:12px;opacity:.75}
+.lchrow .lchcd{grid-column:2;grid-row:2/4;align-self:center;font-size:13px;font-weight:600;color:#f76707;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pp .lchcd{font-weight:700;color:#f76707;margin:2px 0 4px;font-variant-numeric:tabular-nums}
+@keyframes lchpulse{50%{transform:scale(1.25)}}
+.lchsoon{animation:lchpulse 1.6s ease-in-out infinite;transform-origin:50% 60%}
+@media(prefers-reduced-motion:reduce){.lchsoon{animation:none}}
 </style>
 </head>
 <body>
@@ -407,6 +418,15 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <div class="cenkey" id="satKey"></div>
         <p class="note">Live positions computed in your browser every couple of seconds from <a href="https://celestrak.org/" target="_blank" rel="noopener">CelesTrak</a> orbit data, using the same SGP4 model the US Space Force uses. Tap a satellite for what it does, its speed and height, its path for the next orbit, and when it next passes over the middle of the map. Military and classified satellites aren't in the public data; their orbits come from <a href="https://mmccants.org/tles/index.html" target="_blank" rel="noopener">Mike McCants' collection</a> of amateur observers' estimates and can be off by minutes if a satellite hasn't been seen lately or has changed orbit.</p>
       </div>
+      <div class="layer">
+        <span class="dot" style="background:#f76707"></span>
+        <span class="lname">Rocket launches<span class="status" id="st-lch">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-lch"><span></span></label>
+      </div>
+      <div class="sub" id="sub-lch" hidden>
+        <div id="lchList" class="lchlist"></div>
+        <p class="note">Upcoming launches worldwide from <a href="https://thespacedevs.com/llapi" target="_blank" rel="noopener">Launch Library 2</a> (The Space Devs), checked every 30 minutes. Orange triangles mark pads with a launch coming up; tap a launch below to fly to its pad. Dates slip often, so the countdown is only as good as the latest update.</p>
+      </div>
     </details>
 
     <details class="lgroup" id="grp-places">
@@ -471,7 +491,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Launches: Launch Library 2. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -2166,6 +2186,115 @@ $('satGroup').value = store.get('satGroup', 'featured');
 $('satGroup').onchange = () => { store.set('satGroup', $('satGroup').value); sats = []; loadSat(); };
 map.on('moveend', () => { satMove(true); if (satSel) satDrawTrack(); });
 
+/* rocket launches: Launch Library 2 upcoming launches, pads marked on the map */
+const lchLayer = L.layerGroup();
+let lchSeq = 0, lchData = [];
+const lchIcon = soon => L.divIcon({className:'', iconSize:[22, 22], iconAnchor:[11, 13], html:`<svg width="22" height="22" viewBox="0 0 22 22"${soon ? ' class="lchsoon"' : ''}><path d="M11 2 L20 19 L2 19 Z" fill="#f76707" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`});
+const lchT = l => Date.parse(l.net);
+function lchWhen(l){
+  const t = lchT(l), pr = (l.net_precision && (l.net_precision.abbrev || l.net_precision.name) || 'MIN').toUpperCase();
+  const d = new Date(t);
+  if (/^(SEC|MIN|HR|HOUR)/.test(pr)) return d.toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  if (/DAY/.test(pr)) return d.toLocaleDateString([], {timeZone:'UTC', weekday:'short', month:'short', day:'numeric'}) + ' (time not set)';
+  if (/MON/.test(pr)) return d.toLocaleDateString([], {timeZone:'UTC', month:'long', year:'numeric'}) + ' (day not set)';
+  return (l.net_precision && l.net_precision.name) || 'Date not set';
+}
+const lchExact = l => { const pr = (l.net_precision && (l.net_precision.abbrev || l.net_precision.name) || 'MIN').toUpperCase(); return /^(SEC|MIN|HR|HOUR)/.test(pr); };
+function lchCount(l){
+  if (!lchExact(l)) return '';
+  const d = lchT(l) - Date.now(), st = (l.status && l.status.abbrev) || '';
+  if (/Success|Failure|Partial/i.test(st)) return l.status.name;
+  if (d < -3 * 36e5) return 'Check status';
+  if (d <= 0) return 'Launch window now';
+  const D = Math.floor(d / 864e5), h = Math.floor(d % 864e5 / 36e5), m = Math.floor(d % 36e5 / 6e4), sc = Math.floor(d % 6e4 / 1e3);
+  return 'T− ' + (D ? D + 'd ' : '') + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(sc).padStart(2, '0');
+}
+function lchPopup(l){
+  const pad = l.pad || {}, loc = pad.location || {}, ms = l.mission || {};
+  const rows = [
+    ['When', lchWhen(l)],
+    ['Status', l.status && l.status.name],
+    ['Rocket', l.rocket && l.rocket.configuration && (l.rocket.configuration.full_name || l.rocket.configuration.name)],
+    ['Launch provider', l.launch_service_provider && l.launch_service_provider.name],
+    ['Mission type', ms.type],
+    ['Orbit', ms.orbit && ms.orbit.name],
+    ['Pad', [pad.name, loc.name].filter(Boolean).join(', ')],
+    ['Chance of good weather', l.probability != null && l.probability >= 0 ? l.probability + '%' : ''],
+  ].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  const others = lchData.filter(x => x !== l && x.pad && pad.id != null && x.pad.id === pad.id).slice(0, 4);
+  return `<div class="pp ctrypop"><b>${esc(ms.name || l.name)}</b><div class="lchcd" data-id="${esc(l.id)}">${esc(lchCount(l))}</div>${ms.description ? `<p class="note" style="margin:4px 0 6px">${esc(ms.description)}</p>` : ''}<table>${rows}</table>${others.length ? `<p class="note" style="margin:8px 0 2px">Also from this pad:</p><ul style="margin:0;padding-left:16px">${others.map(x => `<li>${esc((x.mission && x.mission.name) || x.name)}, ${esc(lchWhen(x))}</li>`).join('')}</ul>` : ''}<a href="https://www.spacelaunchschedule.com/?s=${encodeURIComponent((ms.name || l.name || '').slice(0, 60))}" target="_blank" rel="noopener">Latest on Space Launch Schedule</a></div>`;
+}
+function lchRender(){
+  lchLayer.clearLayers();
+  const byPad = new Map();
+  for (const l of lchData) {
+    const p = l.pad || {}, lat = +p.latitude, lng = +p.longitude;
+    if (!isFinite(lat) || !isFinite(lng)) continue;
+    const k = p.id != null ? p.id : lat + ',' + lng;
+    if (!byPad.has(k)) byPad.set(k, {l, lat, lng});   // results come sorted by date, so the first is the next launch from that pad
+  }
+  for (const {l, lat, lng} of byPad.values()) {
+    const soon = lchT(l) - Date.now() < 7 * 864e5;
+    l._m = L.marker([lat, lng], {icon:lchIcon(soon), zIndexOffset:500}).bindTooltip(esc((l.mission && l.mission.name) || l.name), {direction:'top'}).bindPopup(() => lchPopup(l), {maxWidth:300}).addTo(lchLayer);
+  }
+  $('lchList').innerHTML = lchData.slice(0, 12).map((l, i) => `<button class="lchrow" data-i="${i}"><span class="lchw">${esc(lchWhen(l))}</span><b>${esc((l.mission && l.mission.name) || l.name)}</b><span class="lchs">${esc([l.rocket && l.rocket.configuration && l.rocket.configuration.name, l.pad && l.pad.location && l.pad.location.name].filter(Boolean).join(' · '))}</span><span class="lchcd" data-id="${esc(l.id)}"></span></button>`).join('') || '<p class="note">No upcoming launches listed.</p>';
+  lchTick();
+}
+function lchTick(){
+  if (!$('t-lch').checked) return;
+  document.querySelectorAll('.lchcd').forEach(el => { const l = lchData.find(x => String(x.id) === el.dataset.id); if (l) el.textContent = lchCount(l); });
+}
+$('lchList').addEventListener('click', e => {
+  const b = e.target.closest('.lchrow'); if (!b) return;
+  const l = lchData[+b.dataset.i], p = l.pad || {}, lat = +p.latitude, lng = +p.longitude;
+  if (!isFinite(lat)) return;
+  map.flyTo([lat, lng], Math.max(map.getZoom(), 7), {duration:1.2});
+  map.once('moveend', () => { const m = (lchData.find(x => x._m && x.pad && x.pad.id === p.id) || {})._m; if (m) { m.setPopupContent(lchPopup(l)); m.openPopup(); } });
+});
+async function lchFetch(){
+  const c = store.get('lch', null);
+  if (c && Date.now() - c.at < 30 * 6e4) return c.data;   // free tier allows 15 requests an hour, so cache for 30 minutes
+  const relay = store.get('relay', '');
+  const urls = ['https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=40&mode=normal&ordering=net'].concat(relay ? [`${relay}/launches`] : []);
+  let err;
+  for (const u of urls) {
+    try {
+      const r = await fetchT(u, 25000, 1);
+      if (!r.ok) throw new Error(r.status === 429 ? 'rate limited, try again later' : 'HTTP ' + r.status);
+      const j = await r.json();
+      if (!Array.isArray(j.results)) throw new Error('unexpected reply');
+      const data = j.results.map(l => ({id:l.id, name:l.name, net:l.net, net_precision:l.net_precision, status:l.status && {name:l.status.name, abbrev:l.status.abbrev}, probability:l.probability,
+        launch_service_provider:l.launch_service_provider && {name:l.launch_service_provider.name},
+        rocket:l.rocket && {configuration:l.rocket.configuration && {name:l.rocket.configuration.name, full_name:l.rocket.configuration.full_name}},
+        mission:l.mission && {name:l.mission.name, type:l.mission.type, description:l.mission.description, orbit:l.mission.orbit && {name:l.mission.orbit.name}},
+        pad:l.pad && {id:l.pad.id, name:l.pad.name, latitude:l.pad.latitude, longitude:l.pad.longitude, location:l.pad.location && {name:l.pad.location.name}}}));
+      store.set('lch', {at:Date.now(), data});
+      return data;
+    } catch(e) { err = e; }
+  }
+  if (c) return c.data;
+  throw err;
+}
+async function loadLch(){
+  if (!$('t-lch').checked) return;
+  const my = ++lchSeq;
+  if (!lchData.length) $('st-lch').textContent = 'Loading…';
+  try {
+    const d = await lchFetch();
+    if (my !== lchSeq || !$('t-lch').checked) return;
+    lchData = d.filter(l => !(l.status && /Success|Failure/i.test(l.status.abbrev || '') && Date.now() - lchT(l) > 864e5));
+    lchRender();
+    const wk = lchData.filter(l => lchT(l) - Date.now() < 7 * 864e5 && lchT(l) > Date.now() - 36e5).length;
+    $('st-lch').textContent = `${lchData.length} upcoming · ${wk} in the next 7 days`;
+  } catch(e) { if (my === lchSeq) $('st-lch').textContent = 'Launch schedule unavailable · ' + e.message; }
+}
+$('t-lch').addEventListener('change', () => {
+  const on = $('t-lch').checked;
+  hazToggle('lch', on, () => { every('lch', loadLch, 30 * 6e4 + 5e3); every('lchtick', lchTick, 1000); }, [lchLayer], 'lch');
+  if (!on) { stop('lchtick'); lchData = []; $('lchList').innerHTML = ''; }
+});
+setInterval(() => { document.querySelectorAll('.leaflet-popup .lchcd').forEach(el => { const l = lchData.find(x => String(x.id) === el.dataset.id); if (l) el.textContent = lchCount(l); }); }, 1000);
+
 /* air quality: EPA AirNow monitors; smoke: NOAA Hazard Mapping System */
 const AIRNOW = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Air_Now_Current_Monitors_Ozone_and_PM/FeatureServer/0';
 const HMS = 'https://services2.arcgis.com/C8EMgrsFcRFL6LrL/arcgis/rest/services/NOAA_Satellite_Smoke_Detection_(v1)/FeatureServer/0';
@@ -2755,7 +2884,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
-for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr', 'sat']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
+for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr', 'sat', 'lch']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
 if (store.get('on-fbi', false)) { $('t-fbi').checked = true; $('sub-fbi').hidden = false; fbiLayer.addTo(map); loadFbi(); }
 if (store.get('on-cen', false)) { $('t-cen').checked = true; $('sub-cen').hidden = false; cenLayer.addTo(map); loadCensus(); }
 if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }

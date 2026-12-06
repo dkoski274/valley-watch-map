@@ -10,6 +10,8 @@
 //                                     cached 2 hours as CelesTrak asks; only used if the map can't reach CelesTrak itself
 //   /classfd                        Mike McCants' hobbyist-estimated orbits for classified satellites (classfd.zip),
 //                                     unzipped and returned as plain TLE text, cached 3 hours
+//   /launches                       Launch Library 2 upcoming launches (JSON), cached 30 minutes; only used if the
+//                                     map can't reach Launch Library directly
 
 const SOURCES = (lat, lon, nm) => [
   `https://api.adsb.lol/v2/point/${lat}/${lon}/${nm}`,
@@ -155,6 +157,13 @@ export default {
     if (url.pathname === '/classfd') {
       try { return await classfd(); } catch (e) { return json({ error: 'classified orbit lookup failed: ' + e.message }, 502); }
     }
-    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad=, /gp/GROUP or /classfd' }, 404);
+    if (url.pathname === '/launches') {
+      try {
+        const r = await fetch('https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=40&mode=normal&ordering=net', { headers: { 'User-Agent': 'valley-watch-map-relay' }, cf: { cacheTtl: 1800, cacheEverything: true } });
+        if (!r.ok) return json({ error: 'Launch Library returned ' + r.status }, 502);
+        return new Response(await r.text(), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=1800' } });
+      } catch (e) { return json({ error: 'launch schedule lookup failed' }, 502); }
+    }
+    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad=, /gp/GROUP, /classfd or /launches' }, 404);
   },
 };
