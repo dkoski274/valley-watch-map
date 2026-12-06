@@ -46,6 +46,15 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
 @media(prefers-color-scheme:dark){.sw input:checked+span{background:var(--air)}}
 .sw input:checked+span::after{left:21px}
 .sub{padding:4px 0 10px 22px;display:grid;gap:8px}
+.lgroup{border-bottom:1px solid var(--line)}
+.lgroup>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 0 8px;font-weight:700;font-size:14px;color:var(--ink)}
+.lgroup>summary::-webkit-details-marker{display:none}
+.lgroup>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}
+.lgroup[open]>summary::before{transform:rotate(45deg)}
+.lgroup>summary .gcount{margin-left:auto;font-style:normal;font-weight:600;font-size:12px;color:var(--mute)}
+.lgroup>summary .gcount.on{color:#fff;background:var(--chrome);border-radius:10px;padding:1px 8px}
+.lgroup .layer:last-of-type{border-bottom:0}
+
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 select,input[type=text],input[type=password]{font:inherit;font-size:16px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 button{font:inherit;font-weight:600;font-size:14px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;min-height:38px}
@@ -151,288 +160,288 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     <select id="baseMap" aria-label="Base map" style="width:100%"><option value="streets">Streets</option><option value="dark">Streets (dark)</option><option value="topo">Topographic</option><option value="hybrid">Satellite with roads</option><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select>
     <h2>Go to</h2>
     <div class="row" id="goto"><button data-jump="43.62,-116.40,11">Treasure Valley</button><button data-jump="47.61,-122.33,12">Seattle</button><button data-jump="47.67,-122.12,13">Redmond</button><button data-jump="47.45,-122.25,10">King County</button><button data-jump="47.857,-121.975,14">Monroe</button></div>
-    <h2>Live layers</h2>
-
-    <div class="layer">
-      <span class="dot" style="background:#8c62aa"></span>
-      <span class="lname">Risk analysis<span class="status" id="st-risk">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-risk"><span></span></label>
-    </div>
-    <div class="sub" id="sub-risk" hidden>
-      <select id="riskMode" aria-label="Risk to show" style="width:100%">
-        <option value="both">Crime and natural hazards together</option>
-        <option value="crime">Crime only</option>
-        <option value="hazard">Natural hazards only</option>
-      </select>
-      <div id="riskKey"></div>
-      <div><h2 style="margin-top:4px">Highest-risk neighborhoods in view</h2><div class="hot" id="riskTop"></div></div>
-      <p class="note">Scores each census tract (a neighborhood of about 4,000 people) in view, 0 to 100.
-      <b>Crime</b>: reports inside the tract from your crime feeds over the Crime heat time window, weighted three to one toward crimes against people, per resident, ranked against the other tracts in view. Where there's no incident feed, it falls back to the FBI rate of the nearest police department against its state (shown paler: a city-wide estimate).
-      <b>Natural hazards</b>: FEMA's National Risk Index expected yearly losses from 18 hazards (floods, wildfire, earthquakes, winter storms and more), as a national percentile.
-      A dashed red outline means something is happening nearby now: a wildfire, a flooding river, unhealthy air or a strong earthquake.
-      Demographics such as race and income are deliberately left out. Scores describe places, not the people who live there.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:var(--crime)"></span>
-      <span class="lname">Crime heat<span class="status" id="st-crime">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-crime" checked><span></span></label>
-    </div>
-    <div class="sub" id="sub-crime">
-      <div class="row">
-        <select id="crimeDays" aria-label="Time window"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option></select>
-        <select id="crimeType" aria-label="Crime type"><option value="">All types</option><option value="Person">Against people</option><option value="Property">Property</option><option value="Society">Society (drugs, weapons, DUI)</option></select>
+    <h2>Layers</h2>
+    <details class="lgroup" id="grp-crime" open>
+      <summary><span>Crime &amp; safety</span><em class="gcount" data-group="crime"></em></summary>
+      <div class="layer">
+        <span class="dot" style="background:var(--crime)"></span>
+        <span class="lname">Crime heat<span class="status" id="st-crime">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-crime" checked><span></span></label>
       </div>
-      <p class="note" style="margin:0">Zoom in close and the heat turns into pins. Tap a pin to see what was reported there.</p>
-      <div><h2 style="margin-top:4px">Highest-crime areas in view</h2><div class="hot" id="hot"></div></div>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#c2255c"></span>
-      <span class="lname">FBI crime rates<span class="status" id="st-fbi">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-fbi"><span></span></label>
-    </div>
-    <div class="sub" id="sub-fbi" hidden>
-      <select id="fbiType" aria-label="Crime category" style="width:100%">
-        <option value="v">Violent crime</option>
-        <option value="p">Property crime</option>
-      </select>
-      <div class="cenkey" id="fbiKey"></div>
-      <p class="note">What each police department and sheriff's office in the US reports to the FBI, over the latest 12 months most agencies have reported. Circle size is the population served; color compares the rate per 100,000 people with the state's. A sheriff's numbers cover only the areas it patrols, not the cities inside its county. Tap a circle for the monthly trend and how many cases were solved.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:var(--air)"></span>
-      <span class="lname">Aircraft<span class="status" id="st-air">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-air" checked><span></span></label>
-    </div>
-    <div class="sub" id="sub-air">
-      <label class="row"><input type="checkbox" id="airMil"> Only military aircraft</label>
-      <form class="row" id="relayForm">
-        <input type="text" id="relayUrl" placeholder="Relay URL (https://…workers.dev)" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1">
-        <button type="submit">Save</button>
-      </form>
-      <p class="note">Flight-data services block web pages from reading them directly, so aircraft need your own free relay. <a href="https://github.com/dkoski274/valley-watch-map/blob/main/RELAY.md" target="_blank" rel="noopener">5-minute setup</a> · <a id="airLink" href="https://globe.adsb.lol/" target="_blank" rel="noopener">Open live flight map here</a></p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#0e9f9a"></span>
-      <span class="lname">Boats<span class="status" id="st-boat">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-boat"><span></span></label>
-    </div>
-    <div class="sub" id="sub-boat" hidden>
-      <div class="row boatkey"><span><i style="background:#e8590c"></i>Cargo</span><span><i style="background:#c92a2a"></i>Tanker</span><span><i style="background:#1971c2"></i>Passenger/ferry</span><span><i style="background:#2b8a3e"></i>Fishing</span><span><i style="background:#7048e8"></i>Tug/service</span><span><i style="background:#d6336c"></i>Pleasure/sail</span><span><i style="background:#5c7c2a"></i>Military</span><span><i style="background:#364fc7"></i>Law enforcement</span><span><i style="background:#868e96"></i>Other</span></div>
-      <label class="row"><input type="checkbox" id="boatMoving"> Only boats under way</label>
-      <label class="row"><input type="checkbox" id="boatMil"> Only military and law enforcement vessels</label>
-      <p class="note">Live AIS positions from <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a> (AISHub, aisstream.io and volunteer receivers; volunteer data © Open Waters AIS volunteer database, ODbL). Coverage is near shore, within radio range of receivers; boats far offshore may not appear.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#7048e8"></span>
-      <span class="lname">Satellites<span class="status" id="st-sat">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-sat"><span></span></label>
-    </div>
-    <div class="sub" id="sub-sat" hidden>
-      <select id="satGroup" aria-label="Satellites to show" style="width:100%">
-        <option value="featured">Highlights: stations, weather, imaging, science, GPS</option>
-        <option value="stations">Space stations</option>
-        <option value="weather">Weather</option>
-        <option value="resource">Earth imaging</option>
-        <option value="science">Science</option>
-        <option value="gps-ops">GPS</option>
-        <option value="classfd">Military and classified, estimated by hobbyists (needs relay)</option>
-        <option value="starlink">Starlink (thousands, slower)</option>
-        <option value="active">Everything active (10,000+, slowest)</option>
-      </select>
-      <div class="cenkey" id="satKey"></div>
-      <p class="note">Live positions computed in your browser every couple of seconds from <a href="https://celestrak.org/" target="_blank" rel="noopener">CelesTrak</a> orbit data, using the same SGP4 model the US Space Force uses. Tap a satellite for what it does, its speed and height, its path for the next orbit, and when it next passes over the middle of the map. Military and classified satellites aren't in the public data; their orbits come from <a href="https://mmccants.org/tles/index.html" target="_blank" rel="noopener">Mike McCants' collection</a> of amateur observers' estimates and can be off by minutes if a satellite hasn't been seen lately or has changed orbit.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#1971c2"></span>
-      <span class="lname">US Census<span class="status" id="st-cen">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-cen"><span></span></label>
-    </div>
-    <div class="sub" id="sub-cen" hidden>
-      <select id="cenMetric" aria-label="Census measure" style="width:100%">
-        <option value="income">Median household income</option>
-        <option value="homeval">Median home value</option>
-        <option value="rent">Median rent</option>
-        <option value="density">Population density</option>
-        <option value="age">Median age</option>
-        <option value="own">Homeownership rate</option>
-        <option value="vacant">Vacant housing</option>
-        <option value="kids">Under 18</option>
-        <option value="seniors">65 and older</option>
-        <option value="fb">Foreign-born</option>
-        <optgroup label="Race and ethnicity (share of people)">
-          <option value="r_white">White</option>
-          <option value="hisp">Hispanic or Latino (any race)</option>
-          <option value="r_black">Black or African American</option>
-          <option value="r_asian">Asian</option>
-          <option value="r_aian">American Indian and Alaska Native</option>
-          <option value="r_nhpi">Native Hawaiian and Pacific Islander</option>
-          <option value="r_two">Two or more races</option>
-          <option value="r_other">Some other race</option>
-        </optgroup>
-      </select>
-      <div class="cenkey" id="cenKey"></div>
-      <p class="note">American Community Survey 5-year estimates from the U.S. Census Bureau, via Esri Living Atlas. States when zoomed out, counties in between, census tracts (neighborhoods of about 4,000 people) up close. Colors compare the areas in view. Tap an area for its full profile. Race groups follow the Census convention: each race counts people of that race alone who are not Hispanic, and Hispanic or Latino people of any race are their own group, so the groups add to 100%. Small areas have wide margins of error.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#bd0026"></span>
-      <span class="lname">Global risk<span class="status" id="st-gr">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-gr"><span></span></label>
-    </div>
-    <div class="sub" id="sub-gr" hidden>
-      <select id="grMode" aria-label="Risk to show" style="width:100%">
-        <option value="overall">Overall (all four)</option>
-        <option value="conflict">Conflict &amp; security</option>
-        <option value="crime">Crime (homicide rate)</option>
-        <option value="natural">Natural hazards</option>
-        <option value="health">Health &amp; stability</option>
-      </select>
-      <div class="cenkey" id="grKey"></div>
-      <div><h2 style="margin-top:4px">Highest risk countries</h2><div class="hot" id="grTop"></div></div>
-      <p class="note">Scores 0 to 100 for each country.
-      <b>Conflict &amp; security</b>: the INFORM Risk Index's score for conflict and violence, averaged with the U.S. State Department advisory level.
-      <b>Crime</b>: intentional homicides per 100,000 people (World Bank / UN; years vary).
-      <b>Natural hazards</b>: INFORM's exposure to earthquakes, floods, cyclones, tsunamis and drought.
-      <b>Health &amp; stability</b>: INFORM's epidemic risk, access to health care and quality of governance.
-      <b>Overall</b> is the average of the four. A dashed outline means something is happening now: conflict in the news this week, a GDACS orange or red disaster alert, or a WHO outbreak notice.
-      Zoom in on a country to see its states or provinces shaded by what has happened there in the last week (conflict news, disaster alerts, strong earthquakes).</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#f76707"></span>
-      <span class="lname">Countries &amp; travel advisories<span class="status" id="st-ctry">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-ctry"><span></span></label>
-    </div>
-    <div class="sub" id="sub-ctry" hidden>
-      <div class="row boatkey"><span><i style="background:#2f9e44"></i>1 Normal precautions</span><span><i style="background:#fab005"></i>2 Increased caution</span><span><i style="background:#f76707"></i>3 Reconsider travel</span><span><i style="background:#e03131"></i>4 Do not travel</span><span><i style="background:#adb5bd"></i>None listed</span></div>
-      <p class="note">Tap a country for its U.S. State Department travel advisory and basic facts. Advisories from <a href="https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html" target="_blank" rel="noopener">travel.state.gov</a>; population, GDP and life expectancy from the World Bank; other facts from the open world-countries dataset. Updated daily.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#e03131"></span>
-      <span class="lname">World conflict (news)<span class="status" id="st-gd">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-gd"><span></span></label>
-    </div>
-    <div class="sub" id="sub-gd" hidden>
-      <div class="row">
-        <select id="gdHours" aria-label="Time window"><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="48">Last 48 hours</option></select>
+      <div class="sub" id="sub-crime">
+        <div class="row">
+          <select id="crimeDays" aria-label="Time window"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="365">Last year</option></select>
+          <select id="crimeType" aria-label="Crime type"><option value="">All types</option><option value="Person">Against people</option><option value="Property">Property</option><option value="Society">Society (drugs, weapons, DUI)</option></select>
+        </div>
+        <p class="note" style="margin:0">Zoom in close and the heat turns into pins. Tap a pin to see what was reported there.</p>
+        <div><h2 style="margin-top:4px">Highest-crime areas in view</h2><div class="hot" id="hot"></div></div>
       </div>
-      <div class="row boatkey"><span><i style="background:#e03131"></i>Bombing, assassination, hostage taking</span><span><i style="background:#f08c00"></i>Armed clashes and strikes</span><span><i style="background:#862e9c"></i>Mass violence</span></div>
-      <p class="note">From <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">The GDELT Project</a>, which reads world news and codes reported events automatically, updated every 30 minutes. Events are not verified: one incident can appear more than once, locations can be off, and stories can be misread. Check the source article.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#334155"></span>
-      <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · pins for ID, MT, DC, TN and MO; links for other states</span></span>
-      <label class="sw"><input type="checkbox" id="t-sor"><span></span></label>
-    </div>
-    <div class="sub" id="sub-sor" hidden>
-      <div class="row">
-        <select id="sorRad" aria-label="Search radius"><option value="1">Within 1 mile</option><option value="3" selected>Within 3 miles</option><option value="5">Within 5 miles</option></select>
-        <button type="button" id="sorHere">Search here</button>
+      <div class="layer">
+        <span class="dot" style="background:#c2255c"></span>
+        <span class="lname">FBI crime rates<span class="status" id="st-fbi">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-fbi"><span></span></label>
       </div>
-      <select id="sorMtType" aria-label="Montana offender types" style="width:100%">
-        <option value="all">Montana: sexual and violent offenders</option>
-        <option value="sexual">Montana: sexual offenders only</option>
-        <option value="violent">Montana: violent offenders only</option>
-      </select>
-      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Montana pins come live from the <a href="https://app.doj.mt.gov/apps/svow/" target="_blank" rel="noopener">Montana Sexual or Violent Offender Registry</a> for the area in view (zoom in to a town); Montana also registers violent offenders (dark orange pins). The registry does not independently verify registration information, and anyone who uses it to injure, harass or commit a criminal act against any person may be subject to criminal prosecution. D.C. pins are the Metropolitan Police Department's open data, shown by block. Tennessee and Missouri publish their registries as open map services; their pins load only after you read and accept that state's own disclaimer (asked once per browser session). Other states are linked rather than plotted, because their registries require each visitor to accept terms first or block automated searches: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://sexoffenders.nv.gov/" target="_blank" rel="noopener">Nevada</a> · every other state's official site, from the status line · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
-    </div>
+      <div class="sub" id="sub-fbi" hidden>
+        <select id="fbiType" aria-label="Crime category" style="width:100%">
+          <option value="v">Violent crime</option>
+          <option value="p">Property crime</option>
+        </select>
+        <div class="cenkey" id="fbiKey"></div>
+        <p class="note">What each police department and sheriff's office in the US reports to the FBI, over the latest 12 months most agencies have reported. Circle size is the population served; color compares the rate per 100,000 people with the state's. A sheriff's numbers cover only the areas it patrols, not the cities inside its county. Tap a circle for the monthly trend and how many cases were solved.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#334155"></span>
+        <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · pins for ID, MT, DC, TN and MO; links for other states</span></span>
+        <label class="sw"><input type="checkbox" id="t-sor"><span></span></label>
+      </div>
+      <div class="sub" id="sub-sor" hidden>
+        <div class="row">
+          <select id="sorRad" aria-label="Search radius"><option value="1">Within 1 mile</option><option value="3" selected>Within 3 miles</option><option value="5">Within 5 miles</option></select>
+          <button type="button" id="sorHere">Search here</button>
+        </div>
+        <select id="sorMtType" aria-label="Montana offender types" style="width:100%">
+          <option value="all">Montana: sexual and violent offenders</option>
+          <option value="sexual">Montana: sexual offenders only</option>
+          <option value="violent">Montana: violent offenders only</option>
+        </select>
+        <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Montana pins come live from the <a href="https://app.doj.mt.gov/apps/svow/" target="_blank" rel="noopener">Montana Sexual or Violent Offender Registry</a> for the area in view (zoom in to a town); Montana also registers violent offenders (dark orange pins). The registry does not independently verify registration information, and anyone who uses it to injure, harass or commit a criminal act against any person may be subject to criminal prosecution. D.C. pins are the Metropolitan Police Department's open data, shown by block. Tennessee and Missouri publish their registries as open map services; their pins load only after you read and accept that state's own disclaimer (asked once per browser session). Other states are linked rather than plotted, because their registries require each visitor to accept terms first or block automated searches: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://sexoffenders.nv.gov/" target="_blank" rel="noopener">Nevada</a> · every other state's official site, from the status line · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
+      </div>
+    </details>
 
-    <div class="layer">
-      <span class="dot" style="background:var(--wx)"></span>
-      <span class="lname">Weather radar<span class="status" id="st-wx">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-wx" checked><span></span></label>
-    </div>
-    <div class="sub"><div class="alerts" id="alerts"></div></div>
+    <details class="lgroup" id="grp-risk" open>
+      <summary><span>Risk &amp; conflict</span><em class="gcount" data-group="risk"></em></summary>
+      <div class="layer">
+        <span class="dot" style="background:#8c62aa"></span>
+        <span class="lname">Risk analysis<span class="status" id="st-risk">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-risk"><span></span></label>
+      </div>
+      <div class="sub" id="sub-risk" hidden>
+        <select id="riskMode" aria-label="Risk to show" style="width:100%">
+          <option value="both">Crime and natural hazards together</option>
+          <option value="crime">Crime only</option>
+          <option value="hazard">Natural hazards only</option>
+        </select>
+        <div id="riskKey"></div>
+        <div><h2 style="margin-top:4px">Highest-risk neighborhoods in view</h2><div class="hot" id="riskTop"></div></div>
+        <p class="note">Scores each census tract (a neighborhood of about 4,000 people) in view, 0 to 100.
+        <b>Crime</b>: reports inside the tract from your crime feeds over the Crime heat time window, weighted three to one toward crimes against people, per resident, ranked against the other tracts in view. Where there's no incident feed, it falls back to the FBI rate of the nearest police department against its state (shown paler: a city-wide estimate).
+        <b>Natural hazards</b>: FEMA's National Risk Index expected yearly losses from 18 hazards (floods, wildfire, earthquakes, winter storms and more), as a national percentile.
+        A dashed red outline means something is happening nearby now: a wildfire, a flooding river, unhealthy air or a strong earthquake.
+        Demographics such as race and income are deliberately left out. Scores describe places, not the people who live there.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#bd0026"></span>
+        <span class="lname">Global risk<span class="status" id="st-gr">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-gr"><span></span></label>
+      </div>
+      <div class="sub" id="sub-gr" hidden>
+        <select id="grMode" aria-label="Risk to show" style="width:100%">
+          <option value="overall">Overall (all four)</option>
+          <option value="conflict">Conflict &amp; security</option>
+          <option value="crime">Crime (homicide rate)</option>
+          <option value="natural">Natural hazards</option>
+          <option value="health">Health &amp; stability</option>
+        </select>
+        <div class="cenkey" id="grKey"></div>
+        <div><h2 style="margin-top:4px">Highest risk countries</h2><div class="hot" id="grTop"></div></div>
+        <p class="note">Scores 0 to 100 for each country.
+        <b>Conflict &amp; security</b>: the INFORM Risk Index's score for conflict and violence, averaged with the U.S. State Department advisory level.
+        <b>Crime</b>: intentional homicides per 100,000 people (World Bank / UN; years vary).
+        <b>Natural hazards</b>: INFORM's exposure to earthquakes, floods, cyclones, tsunamis and drought.
+        <b>Health &amp; stability</b>: INFORM's epidemic risk, access to health care and quality of governance.
+        <b>Overall</b> is the average of the four. A dashed outline means something is happening now: conflict in the news this week, a GDACS orange or red disaster alert, or a WHO outbreak notice.
+        Zoom in on a country to see its states or provinces shaded by what has happened there in the last week (conflict news, disaster alerts, strong earthquakes).</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#f76707"></span>
+        <span class="lname">Countries &amp; travel advisories<span class="status" id="st-ctry">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-ctry"><span></span></label>
+      </div>
+      <div class="sub" id="sub-ctry" hidden>
+        <div class="row boatkey"><span><i style="background:#2f9e44"></i>1 Normal precautions</span><span><i style="background:#fab005"></i>2 Increased caution</span><span><i style="background:#f76707"></i>3 Reconsider travel</span><span><i style="background:#e03131"></i>4 Do not travel</span><span><i style="background:#adb5bd"></i>None listed</span></div>
+        <p class="note">Tap a country for its U.S. State Department travel advisory and basic facts. Advisories from <a href="https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html" target="_blank" rel="noopener">travel.state.gov</a>; population, GDP and life expectancy from the World Bank; other facts from the open world-countries dataset. Updated daily.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#e03131"></span>
+        <span class="lname">World conflict (news)<span class="status" id="st-gd">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-gd"><span></span></label>
+      </div>
+      <div class="sub" id="sub-gd" hidden>
+        <div class="row">
+          <select id="gdHours" aria-label="Time window"><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="48">Last 48 hours</option></select>
+        </div>
+        <div class="row boatkey"><span><i style="background:#e03131"></i>Bombing, assassination, hostage taking</span><span><i style="background:#f08c00"></i>Armed clashes and strikes</span><span><i style="background:#862e9c"></i>Mass violence</span></div>
+        <p class="note">From <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">The GDELT Project</a>, which reads world news and codes reported events automatically, updated every 30 minutes. Events are not verified: one incident can appear more than once, locations can be off, and stories can be misread. Check the source article.</p>
+      </div>
+    </details>
 
-    <div class="layer">
-      <span class="dot" style="background:#e8590c"></span>
-      <span class="lname">Wildfires<span class="status" id="st-fire">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-fire"><span></span></label>
-    </div>
-    <div class="sub" id="sub-fire" hidden>
-      <label class="row"><input type="checkbox" id="fireSmall"> Include fires under 10 acres</label>
-      <p class="note">Active wildfires from the National Interagency Fire Center (all agencies), with mapped fire perimeters where crews have drawn them. Circle size is acres burned. Updates every 10 minutes.</p>
-    </div>
+    <details class="lgroup" id="grp-env" open>
+      <summary><span>Environment</span><em class="gcount" data-group="env"></em></summary>
+      <div class="layer">
+        <span class="dot" style="background:var(--wx)"></span>
+        <span class="lname">Weather radar<span class="status" id="st-wx">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-wx" checked><span></span></label>
+      </div>
+      <div class="sub"><div class="alerts" id="alerts"></div></div>
+      <div class="layer">
+        <span class="dot" style="background:#e8590c"></span>
+        <span class="lname">Wildfires<span class="status" id="st-fire">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-fire"><span></span></label>
+      </div>
+      <div class="sub" id="sub-fire" hidden>
+        <label class="row"><input type="checkbox" id="fireSmall"> Include fires under 10 acres</label>
+        <p class="note">Active wildfires from the National Interagency Fire Center (all agencies), with mapped fire perimeters where crews have drawn them. Circle size is acres burned. Updates every 10 minutes.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#7048e8"></span>
+        <span class="lname">Earthquakes<span class="status" id="st-eq">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-eq"><span></span></label>
+      </div>
+      <div class="sub" id="sub-eq" hidden>
+        <select id="eqFeed" aria-label="Earthquake time window" style="width:100%">
+          <option value="all_day">Past day, all sizes</option>
+          <option value="2.5_week" selected>Past week, magnitude 2.5 and up</option>
+          <option value="4.5_month">Past 30 days, magnitude 4.5 and up</option>
+          <option value="significant_month">Past 30 days, significant only</option>
+        </select>
+        <div class="cenkey" id="eqKey"></div>
+        <p class="note">From the U.S. Geological Survey, worldwide, within minutes. Circle size is magnitude; color is how recent. Updates every 5 minutes.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#ff7e00"></span>
+        <span class="lname">Air quality &amp; smoke<span class="status" id="st-aq">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-aq"><span></span></label>
+      </div>
+      <div class="sub" id="sub-aq" hidden>
+        <label class="row"><input type="checkbox" id="aqSmoke" checked> Wildfire smoke seen by satellite today</label>
+        <div class="cenkey" id="aqKey"></div>
+        <p class="note">Air Quality Index from EPA AirNow monitors (ozone and particle pollution, latest hour). Smoke areas are traced by NOAA analysts from satellite images, as light, medium or heavy. Updates every 15 minutes.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#1c7ed6"></span>
+        <span class="lname">Rivers &amp; floods<span class="status" id="st-riv">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-riv"><span></span></label>
+      </div>
+      <div class="sub" id="sub-riv" hidden>
+        <label class="row"><input type="checkbox" id="rivZones"> FEMA flood zones (zoom in to a neighborhood)</label>
+        <div class="cenkey" id="rivKey"></div>
+        <p class="note">River and stream gauges from NOAA's National Water Prediction Service, colored by flood stage now; tap one for its height, flow, forecast and chart. Flood zones are FEMA's official flood maps, labeled by zone: A, AE, AH and AO are the 100-year floodplain (a 1% chance of flooding each year, where flood insurance is usually required); the tan shaded X areas are the 500-year floodplain (0.2% a year).</p>
+      </div>
+    </details>
 
-    <div class="layer">
-      <span class="dot" style="background:#7048e8"></span>
-      <span class="lname">Earthquakes<span class="status" id="st-eq">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-eq"><span></span></label>
-    </div>
-    <div class="sub" id="sub-eq" hidden>
-      <select id="eqFeed" aria-label="Earthquake time window" style="width:100%">
-        <option value="all_day">Past day, all sizes</option>
-        <option value="2.5_week" selected>Past week, magnitude 2.5 and up</option>
-        <option value="4.5_month">Past 30 days, magnitude 4.5 and up</option>
-        <option value="significant_month">Past 30 days, significant only</option>
-      </select>
-      <div class="cenkey" id="eqKey"></div>
-      <p class="note">From the U.S. Geological Survey, worldwide, within minutes. Circle size is magnitude; color is how recent. Updates every 5 minutes.</p>
-    </div>
+    <details class="lgroup" id="grp-traffic" open>
+      <summary><span>Traffic &amp; tracking</span><em class="gcount" data-group="traffic"></em></summary>
+      <div class="layer">
+        <span class="dot" style="background:var(--traf)"></span>
+        <span class="lname">Traffic<span class="status" id="st-traf">Needs a free TomTom key</span></span>
+        <label class="sw"><input type="checkbox" id="t-traf"><span></span></label>
+      </div>
+      <div class="sub" id="sub-traf">
+        <form class="row" id="keyForm">
+          <input type="password" id="ttKey" placeholder="TomTom API key" autocomplete="off" style="flex:1">
+          <button type="submit">Save</button>
+        </form>
+        <p class="note">Free key (2,500 map loads a day) at <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a>. Stays on this device.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:var(--air)"></span>
+        <span class="lname">Aircraft<span class="status" id="st-air">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-air" checked><span></span></label>
+      </div>
+      <div class="sub" id="sub-air">
+        <label class="row"><input type="checkbox" id="airMil"> Only military aircraft</label>
+        <form class="row" id="relayForm">
+          <input type="text" id="relayUrl" placeholder="Relay URL (https://…workers.dev)" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1">
+          <button type="submit">Save</button>
+        </form>
+        <p class="note">Flight-data services block web pages from reading them directly, so aircraft need your own free relay. <a href="https://github.com/dkoski274/valley-watch-map/blob/main/RELAY.md" target="_blank" rel="noopener">5-minute setup</a> · <a id="airLink" href="https://globe.adsb.lol/" target="_blank" rel="noopener">Open live flight map here</a></p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#0e9f9a"></span>
+        <span class="lname">Boats<span class="status" id="st-boat">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-boat"><span></span></label>
+      </div>
+      <div class="sub" id="sub-boat" hidden>
+        <div class="row boatkey"><span><i style="background:#e8590c"></i>Cargo</span><span><i style="background:#c92a2a"></i>Tanker</span><span><i style="background:#1971c2"></i>Passenger/ferry</span><span><i style="background:#2b8a3e"></i>Fishing</span><span><i style="background:#7048e8"></i>Tug/service</span><span><i style="background:#d6336c"></i>Pleasure/sail</span><span><i style="background:#5c7c2a"></i>Military</span><span><i style="background:#364fc7"></i>Law enforcement</span><span><i style="background:#868e96"></i>Other</span></div>
+        <label class="row"><input type="checkbox" id="boatMoving"> Only boats under way</label>
+        <label class="row"><input type="checkbox" id="boatMil"> Only military and law enforcement vessels</label>
+        <p class="note">Live AIS positions from <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a> (AISHub, aisstream.io and volunteer receivers; volunteer data © Open Waters AIS volunteer database, ODbL). Coverage is near shore, within radio range of receivers; boats far offshore may not appear.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#c92a2a"></span>
+        <span class="lname">Flight restrictions<span class="status" id="st-tfr">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-tfr"><span></span></label>
+      </div>
+      <div class="sub" id="sub-tfr" hidden>
+        <label class="row"><input type="checkbox" id="tfrUas" checked> Drone no-fly zones (national security, zoom in)</label>
+        <div class="cenkey" id="tfrKey"></div>
+        <p class="note">FAA temporary flight restrictions (fires, VIP visits, security, space launches, events), checked every 15 minutes, plus the FAA's permanent national-security drone restrictions over military and federal sites. For planning a flight, confirm with the FAA's B4UFLY app or a NOTAM briefing; this map is not an official briefing.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#7048e8"></span>
+        <span class="lname">Satellites<span class="status" id="st-sat">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-sat"><span></span></label>
+      </div>
+      <div class="sub" id="sub-sat" hidden>
+        <select id="satGroup" aria-label="Satellites to show" style="width:100%">
+          <option value="featured">Highlights: stations, weather, imaging, science, GPS</option>
+          <option value="stations">Space stations</option>
+          <option value="weather">Weather</option>
+          <option value="resource">Earth imaging</option>
+          <option value="science">Science</option>
+          <option value="gps-ops">GPS</option>
+          <option value="classfd">Military and classified, estimated by hobbyists (needs relay)</option>
+          <option value="starlink">Starlink (thousands, slower)</option>
+          <option value="active">Everything active (10,000+, slowest)</option>
+        </select>
+        <div class="cenkey" id="satKey"></div>
+        <p class="note">Live positions computed in your browser every couple of seconds from <a href="https://celestrak.org/" target="_blank" rel="noopener">CelesTrak</a> orbit data, using the same SGP4 model the US Space Force uses. Tap a satellite for what it does, its speed and height, its path for the next orbit, and when it next passes over the middle of the map. Military and classified satellites aren't in the public data; their orbits come from <a href="https://mmccants.org/tles/index.html" target="_blank" rel="noopener">Mike McCants' collection</a> of amateur observers' estimates and can be off by minutes if a satellite hasn't been seen lately or has changed orbit.</p>
+      </div>
+    </details>
 
-    <div class="layer">
-      <span class="dot" style="background:#ff7e00"></span>
-      <span class="lname">Air quality &amp; smoke<span class="status" id="st-aq">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-aq"><span></span></label>
-    </div>
-    <div class="sub" id="sub-aq" hidden>
-      <label class="row"><input type="checkbox" id="aqSmoke" checked> Wildfire smoke seen by satellite today</label>
-      <div class="cenkey" id="aqKey"></div>
-      <p class="note">Air Quality Index from EPA AirNow monitors (ozone and particle pollution, latest hour). Smoke areas are traced by NOAA analysts from satellite images, as light, medium or heavy. Updates every 15 minutes.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#1c7ed6"></span>
-      <span class="lname">Rivers &amp; floods<span class="status" id="st-riv">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-riv"><span></span></label>
-    </div>
-    <div class="sub" id="sub-riv" hidden>
-      <label class="row"><input type="checkbox" id="rivZones"> FEMA flood zones (zoom in to a neighborhood)</label>
-      <div class="cenkey" id="rivKey"></div>
-      <p class="note">River and stream gauges from NOAA's National Water Prediction Service, colored by flood stage now; tap one for its height, flow, forecast and chart. Flood zones are FEMA's official flood maps, labeled by zone: A, AE, AH and AO are the 100-year floodplain (a 1% chance of flooding each year, where flood insurance is usually required); the tan shaded X areas are the 500-year floodplain (0.2% a year).</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#c92a2a"></span>
-      <span class="lname">Flight restrictions<span class="status" id="st-tfr">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-tfr"><span></span></label>
-    </div>
-    <div class="sub" id="sub-tfr" hidden>
-      <label class="row"><input type="checkbox" id="tfrUas" checked> Drone no-fly zones (national security, zoom in)</label>
-      <div class="cenkey" id="tfrKey"></div>
-      <p class="note">FAA temporary flight restrictions (fires, VIP visits, security, space launches, events), checked every 15 minutes, plus the FAA's permanent national-security drone restrictions over military and federal sites. For planning a flight, confirm with the FAA's B4UFLY app or a NOTAM briefing; this map is not an official briefing.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:var(--traf)"></span>
-      <span class="lname">Traffic<span class="status" id="st-traf">Needs a free TomTom key</span></span>
-      <label class="sw"><input type="checkbox" id="t-traf"><span></span></label>
-    </div>
-    <div class="sub" id="sub-traf">
-      <form class="row" id="keyForm">
-        <input type="password" id="ttKey" placeholder="TomTom API key" autocomplete="off" style="flex:1">
-        <button type="submit">Save</button>
-      </form>
-      <p class="note">Free key (2,500 map loads a day) at <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a>. Stays on this device.</p>
-    </div>
-
-    <div class="layer">
-      <span class="dot" style="background:#e6b800"></span>
-      <span class="lname">Property lines &amp; owners<span class="status" id="st-par">Off</span></span>
-      <label class="sw"><input type="checkbox" id="t-par"><span></span></label>
-    </div>
-    <div class="sub" id="sub-par" hidden>
-      <label class="row"><input type="checkbox" id="parLabels" checked> Show names or addresses on the map</label>
-      <p class="note">Loaded live from county assessor maps for what's in view: Ada, Canyon, Snohomish and King counties, plus Idaho statewide parcels elsewhere. Lines are approximate, not a survey. Snohomish County includes owner names. Ada, Canyon and King counties leave owner names out of their map data, so their parcels show the address and parcel number with a link to the county's owner lookup.</p>
-    </div>
+    <details class="lgroup" id="grp-places" open>
+      <summary><span>Places &amp; people</span><em class="gcount" data-group="places"></em></summary>
+      <div class="layer">
+        <span class="dot" style="background:#1971c2"></span>
+        <span class="lname">US Census<span class="status" id="st-cen">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-cen"><span></span></label>
+      </div>
+      <div class="sub" id="sub-cen" hidden>
+        <select id="cenMetric" aria-label="Census measure" style="width:100%">
+          <option value="income">Median household income</option>
+          <option value="homeval">Median home value</option>
+          <option value="rent">Median rent</option>
+          <option value="density">Population density</option>
+          <option value="age">Median age</option>
+          <option value="own">Homeownership rate</option>
+          <option value="vacant">Vacant housing</option>
+          <option value="kids">Under 18</option>
+          <option value="seniors">65 and older</option>
+          <option value="fb">Foreign-born</option>
+          <optgroup label="Race and ethnicity (share of people)">
+            <option value="r_white">White</option>
+            <option value="hisp">Hispanic or Latino (any race)</option>
+            <option value="r_black">Black or African American</option>
+            <option value="r_asian">Asian</option>
+            <option value="r_aian">American Indian and Alaska Native</option>
+            <option value="r_nhpi">Native Hawaiian and Pacific Islander</option>
+            <option value="r_two">Two or more races</option>
+            <option value="r_other">Some other race</option>
+          </optgroup>
+        </select>
+        <div class="cenkey" id="cenKey"></div>
+        <p class="note">American Community Survey 5-year estimates from the U.S. Census Bureau, via Esri Living Atlas. States when zoomed out, counties in between, census tracts (neighborhoods of about 4,000 people) up close. Colors compare the areas in view. Tap an area for its full profile. Race groups follow the Census convention: each race counts people of that race alone who are not Hispanic, and Hispanic or Latino people of any race are their own group, so the groups add to 100%. Small areas have wide margins of error.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#e6b800"></span>
+        <span class="lname">Property lines &amp; owners<span class="status" id="st-par">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-par"><span></span></label>
+      </div>
+      <div class="sub" id="sub-par" hidden>
+        <label class="row"><input type="checkbox" id="parLabels" checked> Show names or addresses on the map</label>
+        <p class="note">Loaded live from county assessor maps for what's in view: Ada, Canyon, Snohomish and King counties, plus Idaho statewide parcels elsewhere. Lines are approximate, not a survey. Snohomish County includes owner names. Ada, Canyon and King counties leave owner names out of their map data, so their parcels show the address and parcel number with a link to the county's owner lookup.</p>
+      </div>
+    </details>
 
     <h2>My spreadsheet</h2>
     <form class="row" id="sheetForm">
@@ -2521,6 +2530,19 @@ $('grMode').onchange = () => { store.set('grMode', $('grMode').value); grDraw();
 let grMoveT;
 map.on('moveend', () => { clearTimeout(grMoveT); grMoveT = setTimeout(grRegionSync, 600); });
 
+
+/* ---------- layer groups: remember which are open, show how many layers are on ---------- */
+{
+  const groups = [...document.querySelectorAll('.lgroup')];
+  for (const g of groups) {
+    const saved = store.get('grp-' + g.id, null);
+    if (saved === false) g.open = false;
+    g.addEventListener('toggle', () => store.set('grp-' + g.id, g.open));
+  }
+  const count = () => { for (const g of groups) { const n = g.querySelectorAll('.layer input[type=checkbox]:checked').length; const el = g.querySelector('.gcount'); el.textContent = n ? `${n} on` : ''; el.classList.toggle('on', n > 0); } };
+  document.getElementById('panel').addEventListener('change', count);
+  setTimeout(count, 0); setTimeout(count, 1500);
+}
 /* ---------- layer switching + refresh loops ---------- */
 const timers = {};
 function every(name, fn, ms){ clearInterval(timers[name]); fn(); timers[name] = setInterval(() => { if (!document.hidden) fn(); }, ms); }
