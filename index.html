@@ -471,7 +471,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -753,6 +753,7 @@ function drawCrime(){
   if (!inView.length) msg = (msg ? msg + ' · ' : '') + 'no crime feed for this area';
   if (busy && !msg) msg = 'Loading…';
   $('st-crime').textContent = msg || 'Loading…';
+  if (typeof lrSync === 'function') lrSync();
 }
 // Dense cities (Memphis, Kansas City) would paint solid red at a fixed scale, so the top of the color
 // scale follows the busiest spots in view: roughly the 98th percentile of the heat grid's cells.
@@ -789,7 +790,7 @@ function drawHot(rows){
     const street = Object.entries(b.st).sort((x,y) => y[1] - x[1])[0]?.[0] || '';
     const label = b.area ? `${b.city} ${b.area}${street ? ' · near ' + street : ''}` : `${b.city} · ${street || 'area'}`;
     return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>${esc(label)}</b><em>${b.n}</em></button>`;
-  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Monroe, Kansas City or Memphis.</p>';
+  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Monroe, Kansas City or Memphis (Little Rock shows by district).</p>';
 }
 $('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 15); });
 $('crimeDays').onchange = () => loadCrime(false);
@@ -833,6 +834,50 @@ function crimeMode(){
   else { map.removeLayer(crimeDots); crimeDots.clearLayers(); pinBounds = null; crimeHeat.addTo(map); }
 }
 map.on('zoomend moveend', () => { if (map.getZoom() >= PIN_ZOOM || map.hasLayer(crimeDots)) crimeMode(); });
+
+/* ---------- Little Rock: districts, not points ----------
+   LRPD publishes no incident data, only a weekly PDF of year-to-date Part I counts per patrol district
+   (scripts/lr_crime.py turns it into data/littlerock.json). Districts are shaded by those counts. */
+const LR_BOX = L.latLngBounds([[34.60, -92.56], [34.86, -92.14]]);
+map.createPane('lrd'); map.getPane('lrd').style.zIndex = 312;
+const lrRender = L.svg({pane:'lrd'});
+let lrGeo = null, lrData = null, lrLayer = null, lrBusy = false, lrFail = false;
+const LR_ROWS = [['hom','Homicide'],['rape','Rape'],['rob','Robbery'],['agg','Aggravated assault'],['violent','Violent crime',1],['burg','Burglary'],['larc','Larceny/theft'],['mvt','Vehicle theft'],['property','Property crime',1],['total','Total',1]];
+async function lrSync(){
+  const type = $('crimeType').value, key = {'':'total', Person:'violent', Property:'property'}[type];
+  const want = $('t-crime').checked && map.getZoom() >= 9 && map.getBounds().pad(0.3).intersects(LR_BOX);
+  if (!want || !key) { if (lrLayer) map.removeLayer(lrLayer); if (want && !key) lrNote('Little Rock reports no drug, weapon or DUI counts'); return; }
+  if (!lrGeo || !lrData) {
+    if (lrBusy || lrFail) return;
+    lrBusy = true;
+    try {
+      const [g, d] = await Promise.all([
+        fetchT('https://maps.littlerock.gov/server/rest/services/Patrol_Districts/MapServer/0/query?' + new URLSearchParams({where:"AGENCY='LRPD'", outFields:'NAME,DIVISION', outSR:'4326', f:'geojson'})).then(r => r.json()),
+        fetchT('data/littlerock.json?' + Math.floor(Date.now() / 36e5)).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })]);
+      if (!g.features) throw new Error('no districts');
+      lrGeo = g; lrData = d;
+    } catch(e) { lrFail = true; setTimeout(() => lrFail = false, 10*6e4); lrNote("couldn't reach Little Rock"); return; }
+    finally { lrBusy = false; }
+  }
+  const D = lrData.districts || {}, vals = Object.values(D).map(v => v[key] || 0), max = Math.max(1, ...vals);
+  const col = v => { const t = (v || 0) / max; return t > .8 ? '#a3002e' : t > .6 ? '#d81b4a' : t > .4 ? '#ff3d71' : t > .2 ? '#ff8fab' : '#ffd1dc'; };
+  if (lrLayer) map.removeLayer(lrLayer);
+  lrLayer = L.geoJSON(lrGeo, {renderer:lrRender, pane:'lrd',
+    style: f => { const v = (D[f.properties.NAME] || {})[key]; return {color:'#7a0022', weight:1, opacity:.7, fillColor:col(v), fillOpacity:v == null ? 0 : .5}; },
+    onEachFeature: (f, l) => l.on('click', e => { L.DomEvent.stopPropagation(e); L.popup({maxWidth:280}).setLatLng(e.latlng).setContent(lrPopup(f.properties)).openOn(map); })}).addTo(map);
+  lrNote(`Little Rock: ${Object.keys(D).length} districts, year to date through ${lrData.week ? new Date(lrData.week + 'T12:00').toLocaleDateString([], {month:'short', day:'numeric'}) : '?'}`);
+}
+function lrPopup(p){
+  const v = (lrData.districts || {})[p.NAME] || {}, river = p.NAME === '39';
+  const rows = LR_ROWS.map(([k, label, bold]) => `<tr${bold ? ' style="font-weight:600"' : ''}><td>${label}</td><td style="text-align:right">${(v[k] ?? '–').toLocaleString()}</td></tr>`).join('');
+  return `<div class="pp"><b>${river ? 'River Market' : 'District ' + esc(p.NAME)}</b><span class="note">${esc(p.DIVISION || '')} · LRPD Part I offenses, ${esc(lrData.period || 'year to date')}</span><table>${rows}</table><span class="note">Little Rock only publishes totals per district, so there are no street-level pins here. Week ending ${esc(lrData.week || '?')}.</span> <a href="${esc(lrData.source || '#')}" target="_blank" rel="noopener">LRPD weekly report</a></div>`;
+}
+function lrNote(t){
+  const el = $('st-crime'); if (!el || !$('t-crime').checked) return;
+  const base = el.textContent.replace(/\s*·?\s*Little Rock.*$/, '').replace(/\s*·?\s*no crime feed for this area$/, '').trim();
+  el.textContent = (base ? base + ' · ' : '') + t;
+}
+map.on('moveend', () => lrSync());
 
 /* ---------- aircraft ---------- */
 const airLayer = L.layerGroup();
@@ -2642,6 +2687,7 @@ function toggle(name){
     $('sub-crime').hidden = !on;
     if (on) { crimeMode(); if (!crimeRows.length) loadCrime(false); every('crime', () => loadCrime(false), 30*6e4); }
     else { map.removeLayer(crimeHeat); map.removeLayer(crimeDots); stop('crime'); $('st-crime').textContent = 'Off'; }
+    lrSync();
   }
   if (name === 'air') {
     if (on) { airLayer.addTo(map); every('air', loadAir, 15e3); }
