@@ -228,6 +228,26 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     </div>
 
     <div class="layer">
+      <span class="dot" style="background:#7048e8"></span>
+      <span class="lname">Satellites<span class="status" id="st-sat">Off</span></span>
+      <label class="sw"><input type="checkbox" id="t-sat"><span></span></label>
+    </div>
+    <div class="sub" id="sub-sat" hidden>
+      <select id="satGroup" aria-label="Satellites to show" style="width:100%">
+        <option value="featured">Highlights: stations, weather, imaging, science, GPS</option>
+        <option value="stations">Space stations</option>
+        <option value="weather">Weather</option>
+        <option value="resource">Earth imaging</option>
+        <option value="science">Science</option>
+        <option value="gps-ops">GPS</option>
+        <option value="starlink">Starlink (thousands, slower)</option>
+        <option value="active">Everything active (10,000+, slowest)</option>
+      </select>
+      <div class="cenkey" id="satKey"></div>
+      <p class="note">Live positions computed in your browser every couple of seconds from <a href="https://celestrak.org/" target="_blank" rel="noopener">CelesTrak</a> orbit data, using the same SGP4 model the US Space Force uses. Tap a satellite for what it does, its speed and height, its path for the next orbit, and when it next passes over the middle of the map.</p>
+    </div>
+
+    <div class="layer">
       <span class="dot" style="background:#1971c2"></span>
       <span class="lname">US Census<span class="status" id="st-cen">Off</span></span>
       <label class="sw"><input type="checkbox" id="t-cen"><span></span></label>
@@ -431,7 +451,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" accept=".json,.geojson" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Aircraft: adsb.lol. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -439,6 +459,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -1787,6 +1808,173 @@ $('t-eq').addEventListener('change', () => hazToggle('eq', $('t-eq').checked, ()
 $('eqFeed').value = store.get('eqFeed', '2.5_week');
 $('eqFeed').onchange = () => { store.set('eqFeed', $('eqFeed').value); loadEq(); };
 
+/* satellites: CelesTrak orbit data (TLE), positions propagated in the browser with SGP4 (satellite.js) */
+map.createPane('sat'); map.getPane('sat').style.zIndex = 360;
+const satLayer = L.layerGroup(), satTrack = L.layerGroup();
+const satRender = L.canvas({pane:'sat', padding:.3});
+const SAT_SETS = {featured:['stations', 'weather', 'resource', 'science', 'gps-ops'], stations:['stations'], weather:['weather'], resource:['resource'], science:['science'], 'gps-ops':['gps-ops'], starlink:['starlink'], active:['active']};
+const SAT_KIND = {stations:['#f08c00', 'Space station'], weather:['#1c7ed6', 'Weather'], resource:['#2f9e44', 'Earth imaging'], science:['#d6336c', 'Science'], 'gps-ops':['#7048e8', 'GPS navigation'], starlink:['#495057', 'Starlink internet'], active:['#868e96', 'Active satellite']};
+const SAT_INFO = [
+  [/^ISS \(ZARYA\)/, 'International Space Station: a crewed lab with about seven people aboard. Often bright enough to see without a telescope around dawn and dusk.'],
+  [/TIANHE|TIANGONG|^CSS/, "China's Tiangong space station, usually crewed by three astronauts."],
+  [/^HST$/, 'Hubble Space Telescope, photographing the universe from above the atmosphere since 1990.'],
+  [/^NOAA[ -]?\d|SUOMI NPP|^JPSS/, 'NOAA polar weather satellite. Its temperature and moisture readings feed the forecast models the Boise National Weather Service office uses.'],
+  [/^GOES[ -]?\d/, 'NOAA geostationary weather satellite, parked over one spot above the equator: the source of the satellite loops on TV weather. GOES-18 (GOES West) watches Idaho.'],
+  [/^METEOSAT|^MTG/, 'European geostationary weather satellite.'],
+  [/^HIMAWARI/, 'Japanese geostationary weather satellite watching East Asia and the western Pacific.'],
+  [/^METOP/, 'European polar weather satellite.'],
+  [/^FENGYUN|^FY-/, 'Chinese weather satellite.'],
+  [/^LANDSAT/, 'Landsat: photographs all of Earth every 16 days; used to track farmland, fire scars and snowpack across Idaho.'],
+  [/^SENTINEL/, 'European Copernicus Earth-observation satellite, with images free for anyone.'],
+  [/^TERRA$|^AQUA$/, 'NASA climate satellite measuring clouds, fires, snow cover and the water cycle.'],
+  [/^ICESAT/, 'NASA laser altimeter measuring ice sheets, sea ice and forest height.'],
+  [/^SWOT/, 'Measures the height of oceans, lakes and rivers.'],
+  [/^STARLINK/, 'SpaceX Starlink internet satellite.'],
+  [/^GPS |NAVSTAR/, 'US GPS navigation satellite. A phone needs signals from at least four of these to fix its position.'],
+  [/^IRIDIUM/, 'Iridium satellite phone network, covering the whole planet including the poles.'],
+  [/^ONEWEB/, 'OneWeb internet satellite.'],
+];
+const D2R = Math.PI / 180, KM_MI = 0.621371;
+let sats = [], satSel = null, satSeq = 0, satLastMove = 0;
+async function satFetch(g){
+  const key = 'sat-' + g, c = store.get(key, null);
+  if (c && Date.now() - c.at < 2 * 36e5) return c.text;   // CelesTrak asks for at most one download per group every 2 hours
+  const relay = store.get('relay', '');
+  const urls = [`https://celestrak.org/NORAD/elements/gp.php?GROUP=${g}&FORMAT=tle`].concat(relay ? [`${relay}/gp/${g}`] : []);
+  let err;
+  for (const u of urls) {
+    try {
+      const r = await fetchT(u, 30000, 1);
+      const t = await r.text();
+      if (!r.ok || !/^1 /m.test(t)) throw new Error(r.ok ? 'no orbit data' : 'HTTP ' + r.status);
+      if (t.length < 1.5e6) store.set(key, {at:Date.now(), text:t});
+      return t;
+    } catch(e) { err = e; }
+  }
+  if (c) return c.text;   // stale but still usable for days
+  throw err;
+}
+function satParse(text, kind){
+  const ln = text.split(/\r?\n/).map(x => x.trimEnd()), out = [];
+  for (let i = 0; i < ln.length; i++) {
+    if (!ln[i].startsWith('1 ') || !(ln[i + 1] || '').startsWith('2 ')) continue;
+    const rec = satellite.twoline2satrec(ln[i], ln[i + 1]);
+    const prev = (ln[i - 1] || '').trim();
+    if (!rec.error) out.push({name: prev && !prev.startsWith('2 ') ? prev : 'NORAD ' + ln[i].slice(2, 7).trim(), rec, kind, norad:+ln[i].slice(2, 7), inc:+ln[i + 1].slice(8, 16), mm:+ln[i + 1].slice(52, 63)});
+    i++;
+  }
+  return out;
+}
+const satObs = () => { const c = map.getCenter(); return {latitude:c.lat * D2R, longitude:c.lng * D2R, height:0.8}; };
+function satLook(s, t, obs){
+  const pv = satellite.propagate(s.rec, t);
+  if (!pv || !pv.position) return null;
+  const la = satellite.ecfToLookAngles(obs, satellite.eciToEcf(pv.position, satellite.gstime(t)));
+  return {el:la.elevation / D2R, az:la.azimuth / D2R};
+}
+const compass = az => ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(az / 45) % 8];
+function satPass(s){
+  const obs = satObs(), now = Date.now(), cur = satLook(s, new Date(now), obs);
+  if (!cur) return '';
+  if (s.mm < 1.1) return cur.el > 0 ? `Always up: fixed ${Math.round(cur.el)}° above the ${compass(cur.az)} horizon` : 'Never above the horizon here';
+  if (cur.el > 10) return `Overhead now, ${Math.round(cur.el)}° up in the ${compass(cur.az)}`;
+  const step = s.mm > 6 ? 30e3 : 120e3;
+  for (let t = now + step; t < now + 864e5; t += step) {
+    const a = satLook(s, new Date(t), obs);
+    if (!a || a.el <= 10) continue;
+    let best = a, bt = t;
+    for (let u = t + step; u < t + 6 * 36e5; u += step) { const b = satLook(s, new Date(u), obs); if (!b || b.el < 10) break; if (b.el > best.el) { best = b; bt = u; } }
+    return `${new Date(t).toLocaleString([], {weekday:'short', hour:'numeric', minute:'2-digit'})}, rising in the ${compass(a.az)}, highest ${Math.round(best.el)}° in the ${compass(best.az)} at ${hhmm(new Date(bt))}`;
+  }
+  return 'No pass high enough in the next 24 hours';
+}
+function satPopup(s){
+  const info = SAT_INFO.find(([re]) => re.test(s.name)), per = 1440 / s.mm;
+  const ck = map.getCenter().lat.toFixed(1) + ',' + map.getCenter().lng.toFixed(1);
+  if (!s.pass || s.passKey !== ck || Date.now() - s.passAt > 6e4) { s.pass = satPass(s); s.passKey = ck; s.passAt = Date.now(); }
+  const epoch = (s.rec.jdsatepoch + (s.rec.jdsatepochF || 0) - 2440587.5) * 864e5;
+  const rows = [
+    ['Type', SAT_KIND[s.kind][1]],
+    ['Height', s.alt != null ? `${Math.round(s.alt * KM_MI).toLocaleString()} mi (${Math.round(s.alt).toLocaleString()} km)` : ''],
+    ['Speed', s.v ? `${Math.round(s.v * 3600 * KM_MI).toLocaleString()} mph` : ''],
+    ['One orbit', s.mm < 1.1 ? '24 hours (geostationary)' : per >= 120 ? `${(per / 60).toFixed(1)} hours` : `${Math.round(per)} minutes`],
+    ['Orbit tilt', `${s.inc.toFixed(1)}° to the equator`],
+    ['Over', s.lat != null ? `${Math.abs(s.lat).toFixed(2)}°${s.lat >= 0 ? 'N' : 'S'}, ${Math.abs(s.lng).toFixed(2)}°${s.lng >= 0 ? 'E' : 'W'}` : ''],
+    ['Next pass over map center', s.pass],
+    ['NORAD ID', String(s.norad)],
+    ['Orbit data from', agoText(epoch)],
+  ].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  return `<div class="pp ctrypop"><b>${esc(s.name)}</b>${info ? `<p class="note" style="margin:4px 0 6px">${esc(info[1])}</p>` : ''}<table>${rows}</table><a href="https://www.n2yo.com/satellite/?s=${s.norad}" target="_blank" rel="noopener">More detail and pass times (N2YO)</a></div>`;
+}
+function satDrawTrack(){
+  satTrack.clearLayers();
+  const s = satSel;
+  if (!s || s.mm < 1.1) return;
+  const mins = Math.min(1440 / s.mm, 720), pts = [], now = Date.now();
+  let prev = null, off = 0;
+  for (let i = 0; i <= 180; i++) {
+    const t = new Date(now + i / 180 * mins * 6e4), pv = satellite.propagate(s.rec, t);
+    if (!pv || !pv.position) continue;
+    const g = satellite.eciToGeodetic(pv.position, satellite.gstime(t));
+    let lng = satellite.degreesLong(g.longitude);
+    if (prev == null) off = 360 * Math.round((map.getCenter().lng - lng) / 360);
+    else if (lng + off - prev > 180) off -= 360; else if (lng + off - prev < -180) off += 360;
+    prev = lng + off; pts.push([satellite.degreesLat(g.latitude), prev]);
+  }
+  L.polyline(pts, {pane:'sat', color:SAT_KIND[s.kind][0], weight:2, opacity:.85, dashArray:'6 5', interactive:false}).addTo(satTrack);
+}
+function satMove(force){
+  if (!$('t-sat').checked || !sats.length) return;
+  if (!force && sats.length > 2500 && Date.now() - satLastMove < 6000) return;
+  satLastMove = Date.now();
+  const now = new Date(), gm = satellite.gstime(now), b = map.getBounds(), cLng = map.getCenter().lng, obs = satObs();
+  let up = 0, inView = 0, above = 0;
+  for (const s of sats) {
+    const pv = satellite.propagate(s.rec, now);
+    if (!pv || !pv.position || isNaN(pv.position.x)) { if (s.m._map) satLayer.removeLayer(s.m); continue; }
+    const g = satellite.eciToGeodetic(pv.position, gm);
+    s.lat = satellite.degreesLat(g.latitude); s.lng = satellite.degreesLong(g.longitude); s.alt = g.height;
+    s.v = pv.velocity ? Math.hypot(pv.velocity.x, pv.velocity.y, pv.velocity.z) : null;
+    const ll = [s.lat, s.lng + 360 * Math.round((cLng - s.lng) / 360)];
+    s.m.setLatLng(ll);
+    if (!s.m._map) s.m.addTo(satLayer);
+    up++; if (b.contains(ll)) inView++;
+    if (satellite.ecfToLookAngles(obs, satellite.eciToEcf(pv.position, gm)).elevation > 10 * D2R) above++;
+  }
+  $('st-sat').textContent = `${up.toLocaleString()} tracked · ${inView.toLocaleString()} in view · ${above.toLocaleString()} above the horizon at map center`;
+  if (satSel && satSel.m.isPopupOpen()) satSel.m.setPopupContent(satPopup(satSel));
+}
+async function loadSat(){
+  if (!$('t-sat').checked) return;
+  const my = ++satSeq, set = $('satGroup').value;
+  if (!sats.length) $('st-sat').textContent = 'Loading orbits…';
+  try {
+    const texts = await Promise.all(SAT_SETS[set].map(g => satFetch(g).then(t => [g, t])));
+    if (my !== satSeq || !$('t-sat').checked) return;
+    const seen = new Set(), next = [];
+    for (const [g, t] of texts) for (const s of satParse(t, g)) if (!seen.has(s.norad)) { seen.add(s.norad); next.push(s); }
+    const selId = satSel && satSel.norad;
+    satLayer.clearLayers(); satTrack.clearLayers(); satSel = null; sats = next;
+    for (const s of sats) {
+      const big = s.kind === 'stations';
+      s.m = L.circleMarker([0, 0], {renderer:satRender, radius:big ? 6 : sats.length > 2500 ? 2.5 : 4, color:'#fff', weight:big ? 1.5 : .8, fillColor:SAT_KIND[s.kind][0], fillOpacity:.95})
+        .bindTooltip(esc(s.name), {direction:'top'}).bindPopup(() => satPopup(s), {maxWidth:300});
+      s.m.on('popupopen', () => { satSel = s; satDrawTrack(); }).on('popupclose', () => { if (satSel === s) { satSel = null; satTrack.clearLayers(); } });
+    }
+    legendRows($('satKey'), [...new Set(sats.map(s => s.kind))].map(k => SAT_KIND[k]), true);
+    satMove(true);
+    if (selId) { const s = sats.find(x => x.norad === selId); if (s) s.m.openPopup(); }
+  } catch(e) { if (my === satSeq) $('st-sat').textContent = 'Orbit data unavailable · ' + e.message; }
+}
+$('t-sat').addEventListener('change', () => {
+  const on = $('t-sat').checked;
+  hazToggle('sat', on, () => { every('sat', loadSat, 2 * 36e5 + 6e4); every('satpos', () => satMove(false), 2000); }, [satTrack, satLayer], 'sat');
+  if (!on) { stop('satpos'); sats = []; satSel = null; }
+});
+$('satGroup').value = store.get('satGroup', 'featured');
+$('satGroup').onchange = () => { store.set('satGroup', $('satGroup').value); sats = []; loadSat(); };
+map.on('moveend', () => { satMove(true); if (satSel) satDrawTrack(); });
+
 /* air quality: EPA AirNow monitors; smoke: NOAA Hazard Mapping System */
 const AIRNOW = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Air_Now_Current_Monitors_Ozone_and_PM/FeatureServer/0';
 const HMS = 'https://services2.arcgis.com/C8EMgrsFcRFL6LrL/arcgis/rest/services/NOAA_Satellite_Smoke_Detection_(v1)/FeatureServer/0';
@@ -2360,7 +2548,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
-for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
+for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr', 'sat']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
 if (store.get('on-fbi', false)) { $('t-fbi').checked = true; $('sub-fbi').hidden = false; fbiLayer.addTo(map); loadFbi(); }
 if (store.get('on-cen', false)) { $('t-cen').checked = true; $('sub-cen').hidden = false; cenLayer.addTo(map); loadCensus(); }
 if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }

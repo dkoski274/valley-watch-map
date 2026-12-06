@@ -6,6 +6,8 @@
 //   /point/LAT/LON/NM               aircraft near a point (adsb.lol, airplanes.live, adsb.fi)
 //   /sor?adr=ADDRESS&cty=CITY&rad=1|3|5   Idaho State Police sex offender registry map search,
 //                                     returned as JSON (location, offense, link to official record)
+//   /gp/GROUP                       CelesTrak satellite orbit data (TLE) for one of a fixed list of groups,
+//                                     cached 2 hours as CelesTrak asks; only used if the map can't reach CelesTrak itself
 
 const SOURCES = (lat, lon, nm) => [
   `https://api.adsb.lol/v2/point/${lat}/${lon}/${nm}`,
@@ -95,6 +97,15 @@ async function sor(url) {
   }, 200, 600);
 }
 
+const GP_GROUPS = ['stations', 'weather', 'resource', 'science', 'gps-ops', 'starlink', 'active'];
+async function gp(group) {
+  const r = await fetch(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=tle`, {
+    headers: { 'User-Agent': 'valley-watch-map-relay' }, cf: { cacheTtl: 7200, cacheEverything: true },
+  });
+  if (!r.ok) return json({ error: 'CelesTrak returned ' + r.status }, 502);
+  return new Response(await r.text(), { headers: { ...CORS, 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=7200' } });
+}
+
 export default {
   async fetch(request) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -104,6 +115,10 @@ export default {
     if (url.pathname === '/sor') {
       try { return await sor(url); } catch (e) { return json({ error: 'registry lookup failed' }, 502); }
     }
-    return json({ error: 'use /point/LAT/LON/NM or /sor?adr=&cty=&rad=' }, 404);
+    const g = url.pathname.match(/^\/gp\/([a-z-]+)$/);
+    if (g && GP_GROUPS.includes(g[1])) {
+      try { return await gp(g[1]); } catch (e) { return json({ error: 'orbit data lookup failed' }, 502); }
+    }
+    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad= or /gp/GROUP' }, 404);
   },
 };
