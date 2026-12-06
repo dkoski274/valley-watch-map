@@ -1,0 +1,12 @@
+name: costco locations (temporary)
+on: workflow_dispatch
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/fetch_costco.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: costco
+          path: costco_raw.geojson
