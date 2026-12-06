@@ -458,7 +458,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     <div class="pins" id="pins"></div>
     <div class="row" style="margin-top:8px">
       <button id="exportPins">Export</button>
-      <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" accept=".json,.geojson" hidden></label>
+      <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" accept=".json,.geojson,.csv,text/csv" hidden></label>
     </div>
 
     <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
@@ -2836,11 +2836,32 @@ $('exportPins').onclick = () => {
 };
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async e => {
+  const file = e.target.files[0];
+  const colorOf = c => { if (!c) return COLORS.Purple; if (Object.values(COLORS).includes(c)) return c; const k = Object.keys(COLORS).find(k => k.toLowerCase() === String(c).trim().toLowerCase()); return k ? COLORS[k] : COLORS.Purple; };
   try {
-    const gj = JSON.parse(await e.target.files[0].text());
-    for (const f of gj.features || []) if (f.geometry?.type === 'Point') pins.push({id:Math.random().toString(36).slice(2), lng:+f.geometry.coordinates[0], lat:+f.geometry.coordinates[1], name:String(f.properties?.name||'Pin'), note:String(f.properties?.note||''), color:Object.values(COLORS).includes(f.properties?.color) ? f.properties.color : COLORS.Purple});
-    savePins(); toast('Pins imported');
-  } catch(err) { toast('That file isn’t a GeoJSON of points'); }
+    const text = await file.text();
+    let added = 0;
+    if (/\.csv$/i.test(file.name) || !/^\s*[\[{]/.test(text)) {
+      // spreadsheet: any columns; needs latitude and longitude, uses Name and Color if present, the rest becomes the note
+      const rows = Papa.parse(text.replace(/^\ufeff/, ''), {header:true, skipEmptyLines:true}).data;
+      const cols = Object.keys(rows[0] || {});
+      const find = re => cols.find(c => re.test(c.trim()));
+      const latC = find(/^(lat|latitude|y)$|latitude/i), lngC = find(/^(lng|lon|long|longitude|x)$|longitude/i);
+      if (!latC || !lngC) throw new Error('no latitude/longitude columns');
+      const nameC = find(/^(name|title|label)$/i) || cols.find(c => c !== latC && c !== lngC), colC = find(/^colou?r$/i);
+      const skip = new Set([latC, lngC, nameC, colC]);
+      for (const r of rows) {
+        const lat = parseFloat(r[latC]), lng = parseFloat(r[lngC]);
+        if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+        const note = cols.filter(c => !skip.has(c) && String(r[c] || '').trim()).map(c => `${c}: ${String(r[c]).trim()}`).join(' · ');
+        pins.push({id:Math.random().toString(36).slice(2), lat, lng, name:String(r[nameC] || 'Pin').slice(0, 120), note:note.slice(0, 600), color:colorOf(colC && r[colC])}); added++;
+      }
+    } else {
+      const gj = JSON.parse(text);
+      for (const f of gj.features || []) if (f.geometry?.type === 'Point') { pins.push({id:Math.random().toString(36).slice(2), lng:+f.geometry.coordinates[0], lat:+f.geometry.coordinates[1], name:String(f.properties?.name||'Pin'), note:String(f.properties?.note||''), color:colorOf(f.properties?.color)}); added++; }
+    }
+    savePins(); toast(added ? `${added.toLocaleString()} pins imported` : 'No pins with coordinates found in that file');
+  } catch(err) { toast('Couldn’t read that file: use a GeoJSON of points or a CSV with latitude and longitude columns'); }
   e.target.value = '';
 };
 drawPins();
