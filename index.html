@@ -471,7 +471,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -623,6 +623,28 @@ const CRIME_SOURCES = [
         if (!p) continue;
         const code = String(a.nibrs_code || '').toUpperCase();
         out.push({lat:p[0], lng:p[1], city:titleCase(a.city || 'King County'), type:PERSON.test(code) ? 'Person' : SOCIETY.test(code) ? 'Society' : code === '90Z' ? 'Other' : 'Property', group:a.nibrs_code_name, desc:'', addr:a.block_address, when:a.incident_datetime ? Date.parse(a.incident_datetime) : null, sev:'', area:a.district ? String(a.district).replace(/^District\s*/i, 'district ') : ''});
+      }
+      return out;
+    } },
+  { id:'everett', name:'Everett', box:[[47.85,-122.32],[48.03,-122.13]],
+    async load(days){
+      // Everett PD case reports on data.everettwa.gov. Calls that aren't crimes, or that point at
+      // vulnerable people (welfare, mental health, runaways, sex crimes, deaths), stay off the map, as with Monroe.
+      const SKIP = /DEATH|SUICIDE|BEHAVIORAL|PROTECTIVE|RUNAWAY|MISSING|FOUND PROPERTY|LOST PROPERTY|ABANDONED|SUSPICIOUS|COLLISION|ASSIST|CIVIL|WELFARE|ANIMAL COMPLAINT|NOISE|CODE - |RAPE|SEX|CHILD|INDECENT|LEWD|FALSE ALARM|ALARM/;
+      const PERSON = /ASSAULT|ROBBERY|HOMICIDE|MURDER|KIDNAP|HARASS|THREAT|STALK|COURT ORDER|DOMESTIC|EXTORTION|INTIMIDAT|HUMAN TRAFFIC|DRIVE.BY/;
+      const SOCIETY = /VUCSA|DRUG|NARCOT|WARRANT|DRIVING UNDER|\bDUI\b|TRESPASS|WEAPON|TRAFFIC OFFENSE|ELUDING|OBSTRUCT|DISORDERLY|DISTURBANCE|IMPERSONATION|FALSE REPORT|LIQUOR|PROSTITUT|RECKLESS|ESCAPE|GAMBLING/;
+      const out = [];
+      for (let offset = 0; offset < 100000; offset += 50000) {
+        const q = new URLSearchParams({'$select':'casenumber,datetimereceived,case,occurredlocationby100block,attemptedstatus,neighborhood,beat,geomcoordinate', '$where':`datetimereceived >= '${sinceDate(days)}' AND geomcoordinate IS NOT NULL`, '$order':':id', '$limit':50000, '$offset':offset});
+        const r = await fetch('https://data.everettwa.gov/resource/szww-y224.json?' + q);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        for (const a of j) {
+          const kind = String(a.case || '').toUpperCase(), c = a.geomcoordinate && a.geomcoordinate.coordinates;
+          if (!kind || SKIP.test(kind) || !c || !isFinite(c[1]) || c[1] < 47) continue;
+          out.push({lat:c[1], lng:c[0], city:'Everett', type:PERSON.test(kind) ? 'Person' : SOCIETY.test(kind) ? 'Society' : 'Property', group:titleCase(kind), desc:a.attemptedstatus === 'ATTEMPTED' ? 'Attempted' : '', addr:String(a.occurredlocationby100block || '').replace(/,\s*EVERETT.*$/i, ''), when:a.datetimereceived ? Date.parse(a.datetimereceived) : null, sev:'', area:a.neighborhood ? titleCase(a.neighborhood) : ''});
+        }
+        if (j.length < 50000) break;
       }
       return out;
     } },
@@ -806,7 +828,7 @@ function drawHot(rows){
     const street = Object.entries(b.st).sort((x,y) => y[1] - x[1])[0]?.[0] || '';
     const label = b.area ? `${b.city} ${b.area}${street ? ' · near ' + street : ''}` : `${b.city} · ${street || 'area'}`;
     return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>${esc(label)}</b><em>${b.n}</em></button>`;
-  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Monroe, Portland, Kansas City or Memphis (Little Rock shows by district).</p>';
+  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Everett, Monroe, Portland, Kansas City or Memphis (Little Rock shows by district).</p>';
 }
 $('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 15); });
 $('crimeDays').onchange = () => loadCrime(false);
