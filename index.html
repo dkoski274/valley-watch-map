@@ -299,7 +299,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 
     <div class="layer">
       <span class="dot" style="background:#334155"></span>
-      <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · Idaho and Montana, live from the states</span></span>
+      <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · pins for Idaho, Montana and D.C.; links for other states</span></span>
       <label class="sw"><input type="checkbox" id="t-sor"><span></span></label>
     </div>
     <div class="sub" id="sub-sor" hidden>
@@ -312,7 +312,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <option value="sexual">Montana: sexual offenders only</option>
         <option value="violent">Montana: violent offenders only</option>
       </select>
-      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Montana pins come live from the <a href="https://app.doj.mt.gov/apps/svow/" target="_blank" rel="noopener">Montana Sexual or Violent Offender Registry</a> for the area in view (zoom in to a town); Montana also registers violent offenders (dark orange pins). The registry does not independently verify registration information, and anyone who uses it to injure, harass or commit a criminal act against any person may be subject to criminal prosecution. Other states, linked rather than plotted: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://sexoffenders.nv.gov/" target="_blank" rel="noopener">Nevada</a> · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
+      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Montana pins come live from the <a href="https://app.doj.mt.gov/apps/svow/" target="_blank" rel="noopener">Montana Sexual or Violent Offender Registry</a> for the area in view (zoom in to a town); Montana also registers violent offenders (dark orange pins). The registry does not independently verify registration information, and anyone who uses it to injure, harass or commit a criminal act against any person may be subject to criminal prosecution. D.C. pins are the Metropolitan Police Department's open data, shown by block. Other states are linked rather than plotted, because their registries require each visitor to accept terms first or block automated searches: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://sexoffenders.nv.gov/" target="_blank" rel="noopener">Nevada</a> · every other state's official site, from the status line · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
     </div>
 
     <div class="layer">
@@ -1343,6 +1343,9 @@ let waLastCity = '';
 const SOR_LINKS = {
   Washington: {all: WA_ALL, city: city => `https://www.icrimewatch.net/results.php?AgencyID=54473&SubmitNameSearch=1&OfndrLast=&OfndrFirst=&OfndrCity=${encodeURIComponent(city)}&AllCity=`},
   California: {all: 'https://meganslaw.ca.gov/', label: 'Open California\'s Megan\'s Law map search', note: ' (accept the state\'s disclaimer, then search this area)'},
+  ...Object.fromEntries(Object.entries({"Alabama": "http://www.communitynotification.com/cap_main.php?office=54247", "Alaska": "https://dps.alaska.gov/sorweb/", "Arizona": "https://www.azdps.gov/services/public-services-center/sex-offender-compliance", "Arkansas": "https://www.ark.org/offender-search/index.php", "Colorado": "https://www.colorado.gov/apps/cdps/sor/", "Connecticut": "http://www.communitynotification.com/cap_office_disclaimer.php?office=54567", "Delaware": "http://sexoffender.dsp.delaware.gov/", "Florida": "http://offender.fdle.state.fl.us/offender/Search.jsp", "Georgia": "http://state.sor.gbi.ga.gov/sort_public", "Hawaii": "http://sexoffenders.ehawaii.gov/", "Illinois": "https://isp.illinois.gov/Sor", "Indiana": "https://www.icrimewatch.net/indiana.php", "Iowa": "https://www.iowasexoffender.gov/", "Kansas": "https://www.kansas.gov/kbi/", "Kentucky": "http://kspsor.state.ky.us/", "Louisiana": "https://www.icrimewatch.net/louisiana.php", "Maine": "http://sor.informe.org/sor/", "Maryland": "https://dpscs.maryland.gov/onlineservs/socem/default.shtml", "Massachusetts": "http://www.mass.gov/eopss/agencies/sorb", "Michigan": "https://mspsor.com/", "Minnesota": "https://por.state.mn.us/OffenderSearch.html", "Mississippi": "http://state.sor.dps.ms.gov/", "Missouri": "https://www.mshp.dps.missouri.gov/CJ38/search.jsp", "Nebraska": "https://sor.nebraska.gov/", "New Hampshire": "https://business.nh.gov/NSOR/search.aspx", "New Jersey": "https://njsp.njoag.gov/nj-sex-offender-registry/", "New Mexico": "http://communitynotification.com/nm/newmexico/", "New York": "https://sor.criminaljustice.ny.gov/SomsPUB/", "North Carolina": "http://sexoffender.ncsbi.gov/", "North Dakota": "http://www.sexoffender.nd.gov/", "Ohio": "http://www.communitynotification.com/oh/ohio/", "Oklahoma": "https://sors.doc.ok.gov/", "Pennsylvania": "http://www.pameganslaw.state.pa.us/", "Rhode Island": "http://www.sheriffalerts.com/cap_main.php?office=56404", "South Carolina": "http://scor.sled.sc.gov/", "South Dakota": "https://sor.sd.gov/", "Tennessee": "https://sor.tbi.tn.gov/", "Texas": "https://publicsite.dps.texas.gov/SexOffenderRegistry", "Utah": "http://www.communitynotification.com/cap_office_disclaimer.php?office=54438", "Vermont": "http://vcic.vermont.gov/sor", "Virginia": "https://www.vspsor.com/", "West Virginia": "https://apps.wv.gov/StatePolice/SexOffender/", "Wisconsin": "https://appsdoc.wi.gov/public", "Wyoming": "http://www.communitynotification.com/cap_main.php?office=55699"}).map(([st, url]) => [st, {all: url, label: `Open the ${st} registry`}])),
+  Tennessee: {all: 'https://sor.tbi.tn.gov/', label: 'Open Tennessee\'s registry', note: ' (accept the TBI disclaimer, then use its map)'},
+  Missouri: {all: 'https://www.mshp.dps.missouri.gov/MSHPWeb/PatrolDivisions/CRID/SOR/SORPage.html', label: 'Open Missouri\'s registry', note: ' (choose "I agree" to the disclaimer, then search)'},
   Nevada: {all: 'https://sexoffenders.nv.gov/GeographicalSearch.aspx', label: 'Open Nevada\'s map search', note: ' (accept the state\'s conditions, then search by address or ZIP; lists Tier 2 and 3 offenders)'},
   Oregon: {all: 'https://sexoffenders.oregon.gov/', label: 'Open the Oregon registry', note: ' (lists only the highest-risk offenders)'},
 };
@@ -1355,13 +1358,35 @@ async function waCityLink(c){
   const st = $('st-sor'), info = SOR_LINKS[region];
   st.textContent = '';
   const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
-  if (!info) { st.append('Pins are Idaho and Montana only · ', link('https://www.nsopw.gov/', 'National registry search (all states)')); return; }
-  if (info.city && city) st.append(`${region}: `, link(info.city(city), `Open the official list for ${city}`), ' (pins are Idaho and Montana only)');
-  else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho and Montana only');
+  if (!info) { st.append('Pins are Idaho, Montana and D.C. only · ', link('https://www.nsopw.gov/', 'National registry search (all states)')); return; }
+  if (info.city && city) st.append(`${region}: `, link(info.city(city), `Open the official list for ${city}`), ' (pins are Idaho, Montana and D.C. only)');
+  else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho, Montana and D.C. only');
   waLastCity = city;
 }
 const sorIcon = (n, kind) => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
   html:`<div class="sorpin${kind ? ' ' + kind : ''}">${n > 1 ? n : kind === 'v' ? 'V' : 'R'}</div>`});
+// The District of Columbia publishes its registry as open data (block-level locations).
+const DC_SOR = 'https://maps2.dcgis.dc.gov/dcgis/rest/services/FEEDS/MPD/FeatureServer/20';
+const DCB = L.latLngBounds([38.79, -77.12], [39.0, -76.9]);
+const DC_CLASS = {A:'Class A (lifetime registration)', B:'Class B (10-year registration)', C:'Class C'};
+async function loadDc(){
+  const my = ++mtSeq;
+  if (map.getZoom() < 11) { sorLayer.clearLayers(); $('st-sor').textContent = 'D.C.: zoom in to see registrants'; return; }
+  const b = map.getBounds().pad(0.1);
+  $('st-sor').textContent = 'Searching the D.C. registry…';
+  try {
+    const feats = await agol(DC_SOR, {...envParams([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]), outFields:'BLOCKNAME,MAXCLASSIFICATION,TYPE,SEXOFFENDERCODE', resultRecordCount:'2000'});
+    if (my !== mtSeq) return;
+    sorLayer.clearLayers();
+    const when = hhmm(new Date()), places = new Map();
+    for (const f of feats) { if (!f.geometry) continue; const [lng, lat] = f.geometry.coordinates, k = lat.toFixed(5) + ',' + lng.toFixed(5); (places.get(k) || places.set(k, {lat, lng, people:[]}).get(k)).people.push(f.properties); }
+    for (const l of places.values()) {
+      const pop = () => `<div class="pp sorpop"><b>${l.people.length} registered offender${l.people.length > 1 ? 's' : ''} on ${esc(titleOff(l.people[0].BLOCKNAME || 'this block'))}</b><ul>${l.people.map(p => `<li><b>${esc(DC_CLASS[p.MAXCLASSIFICATION] || 'Class not listed')}</b><br>${esc(titleOff(p.TYPE || ''))} address</li>`).join('')}</ul><a href="https://sexoffender.dc.gov/" target="_blank" rel="noopener">D.C. Sex Offender Registry (details and photos)</a><span class="note">Open data from the Metropolitan Police Department · ${esc(when)}. Shown at the block, not the exact address.</span></div>`;
+      L.marker([l.lat, l.lng], {icon:sorIcon(l.people.length)}).bindPopup(pop, {maxWidth:300}).addTo(sorLayer);
+    }
+    $('st-sor').textContent = `D.C.: ${feats.length} registered addresses in view (home, work and school) · ${when}`;
+  } catch(e) { if (my === mtSeq) $('st-sor').textContent = 'D.C. registry search failed: ' + e.message; }
+}
 // Montana publishes its registry as a public ArcGIS service, so it is queried directly for the area in view.
 const MT_SVOR = 'https://services.arcgis.com/lnWnvGNQtyvDCFPs/arcgis/rest/services/Montana_SVOR_Web/FeatureServer';
 const MONTANA = L.latLngBounds([44.35, -116.06], [49.01, -104.03]);
@@ -1426,6 +1451,7 @@ function sorPopup(l, when){
 async function loadSor(force){
   if (!$('t-sor').checked) return;
   const c = map.getCenter();
+  if (DCB.contains(c)) { sorLast = null; return loadDc(); }
   if (MONTANA.contains(c)) {
     let region = '';
     try { const g = await (await fetchT(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${c.lng.toFixed(5)},${c.lat.toFixed(5)}&f=json`, 10000, 1)).json(); region = (g.address && g.address.Region) || ''; } catch(e) {}
@@ -1468,7 +1494,7 @@ $('t-sor').addEventListener('change', () => {
   const on = $('t-sor').checked;
   $('sub-sor').hidden = !on;
   if (on) { sorLayer.addTo(map); loadSor(true); }
-  else { map.removeLayer(sorLayer); sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Off · Idaho and Montana, live from the states'; }
+  else { map.removeLayer(sorLayer); sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Off · pins for Idaho, Montana and D.C.; links for other states'; }
 });
 $('sorRad').onchange = () => loadSor(true);
 $('sorHere').onclick = () => loadSor(true);
