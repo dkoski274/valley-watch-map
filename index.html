@@ -117,6 +117,15 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .cenkey{display:grid;gap:3px;font-size:12.5px;color:var(--mute)}
 .cenkey span{display:flex;align-items:center;gap:8px}
 .cenkey i{width:22px;height:12px;border-radius:2px;flex:none}
+.gatedlg{position:fixed;inset:0;z-index:2000;background:rgba(10,20,35,.55);display:grid;place-items:center;padding:16px}
+.gatedlg[hidden]{display:none}
+.gatebox{background:var(--bg);color:var(--ink);max-width:560px;width:100%;max-height:86vh;overflow:auto;border-radius:14px;padding:18px 18px 14px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.gatebox h2{margin:0 0 4px;font-size:19px}
+.gatetext{font-size:14px;line-height:1.5;border-left:3px solid #334155;padding-left:12px;margin:10px 0}
+.gatebtns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+.gatebtns button{min-height:44px;padding:0 14px;border-radius:10px;font-weight:700}
+.gatebtns .gateyes{background:#334155;color:#fff;border:0}
+.linkbtn{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
 .toast{position:absolute;z-index:1100;left:50%;transform:translateX(-50%);top:calc(66px + env(safe-area-inset-top,0px));background:var(--chrome);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;font-size:14px}
 </style>
 </head>
@@ -299,7 +308,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 
     <div class="layer">
       <span class="dot" style="background:#334155"></span>
-      <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · pins for Idaho, Montana and D.C.; links for other states</span></span>
+      <span class="lname">Registered sex offenders<span class="status" id="st-sor">Off · pins for ID, MT, DC, TN and MO; links for other states</span></span>
       <label class="sw"><input type="checkbox" id="t-sor"><span></span></label>
     </div>
     <div class="sub" id="sub-sor" hidden>
@@ -312,7 +321,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <option value="sexual">Montana: sexual offenders only</option>
         <option value="violent">Montana: violent offenders only</option>
       </select>
-      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Montana pins come live from the <a href="https://app.doj.mt.gov/apps/svow/" target="_blank" rel="noopener">Montana Sexual or Violent Offender Registry</a> for the area in view (zoom in to a town); Montana also registers violent offenders (dark orange pins). The registry does not independently verify registration information, and anyone who uses it to injure, harass or commit a criminal act against any person may be subject to criminal prosecution. D.C. pins are the Metropolitan Police Department's open data, shown by block. Other states are linked rather than plotted, because their registries require each visitor to accept terms first or block automated searches: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://sexoffenders.nv.gov/" target="_blank" rel="noopener">Nevada</a> · every other state's official site, from the status line · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
+      <p class="note">Searched live from the <a href="https://apps.isp.idaho.gov/sor_id/" target="_blank" rel="noopener">Idaho State Police Sex Offender Registry</a> around the middle of the map each time; nothing is saved. Map positions may not be exact, and the state cannot guarantee a record relates to the person you think it does; check the official record. Neither the registry nor the State of Idaho is responsible for errors or omissions in information passed on like this. Anyone who uses registry information to injure, harass, or for any other unlawful purpose may be subject to criminal prosecution or civil liability (Idaho Code 18-8326). Montana pins come live from the <a href="https://app.doj.mt.gov/apps/svow/" target="_blank" rel="noopener">Montana Sexual or Violent Offender Registry</a> for the area in view (zoom in to a town); Montana also registers violent offenders (dark orange pins). The registry does not independently verify registration information, and anyone who uses it to injure, harass or commit a criminal act against any person may be subject to criminal prosecution. D.C. pins are the Metropolitan Police Department's open data, shown by block. Tennessee and Missouri publish their registries as open map services; their pins load only after you read and accept that state's own disclaimer (asked once per browser session). Other states are linked rather than plotted, because their registries require each visitor to accept terms first or block automated searches: <a href="https://www.icrimewatch.net/index.php?AgencyID=54473" target="_blank" rel="noopener">Washington</a> · <a href="https://meganslaw.ca.gov/" target="_blank" rel="noopener">California</a> · <a href="https://sexoffenders.oregon.gov/" target="_blank" rel="noopener">Oregon</a> · <a href="https://sexoffenders.nv.gov/" target="_blank" rel="noopener">Nevada</a> · every other state's official site, from the status line · <a href="https://www.nsopw.gov/" target="_blank" rel="noopener">all states (NSOPW)</a>. When the map is centered outside Idaho, the status line links to that state's official search.</p>
     </div>
 
     <div class="layer">
@@ -1344,23 +1353,106 @@ const SOR_LINKS = {
   Washington: {all: WA_ALL, city: city => `https://www.icrimewatch.net/results.php?AgencyID=54473&SubmitNameSearch=1&OfndrLast=&OfndrFirst=&OfndrCity=${encodeURIComponent(city)}&AllCity=`},
   California: {all: 'https://meganslaw.ca.gov/', label: 'Open California\'s Megan\'s Law map search', note: ' (accept the state\'s disclaimer, then search this area)'},
   ...Object.fromEntries(Object.entries({"Alabama": "http://www.communitynotification.com/cap_main.php?office=54247", "Alaska": "https://dps.alaska.gov/sorweb/", "Arizona": "https://www.azdps.gov/services/public-services-center/sex-offender-compliance", "Arkansas": "https://www.ark.org/offender-search/index.php", "Colorado": "https://www.colorado.gov/apps/cdps/sor/", "Connecticut": "http://www.communitynotification.com/cap_office_disclaimer.php?office=54567", "Delaware": "http://sexoffender.dsp.delaware.gov/", "Florida": "http://offender.fdle.state.fl.us/offender/Search.jsp", "Georgia": "http://state.sor.gbi.ga.gov/sort_public", "Hawaii": "http://sexoffenders.ehawaii.gov/", "Illinois": "https://isp.illinois.gov/Sor", "Indiana": "https://www.icrimewatch.net/indiana.php", "Iowa": "https://www.iowasexoffender.gov/", "Kansas": "https://www.kansas.gov/kbi/", "Kentucky": "http://kspsor.state.ky.us/", "Louisiana": "https://www.icrimewatch.net/louisiana.php", "Maine": "http://sor.informe.org/sor/", "Maryland": "https://dpscs.maryland.gov/onlineservs/socem/default.shtml", "Massachusetts": "http://www.mass.gov/eopss/agencies/sorb", "Michigan": "https://mspsor.com/", "Minnesota": "https://por.state.mn.us/OffenderSearch.html", "Mississippi": "http://state.sor.dps.ms.gov/", "Missouri": "https://www.mshp.dps.missouri.gov/CJ38/search.jsp", "Nebraska": "https://sor.nebraska.gov/", "New Hampshire": "https://business.nh.gov/NSOR/search.aspx", "New Jersey": "https://njsp.njoag.gov/nj-sex-offender-registry/", "New Mexico": "http://communitynotification.com/nm/newmexico/", "New York": "https://sor.criminaljustice.ny.gov/SomsPUB/", "North Carolina": "http://sexoffender.ncsbi.gov/", "North Dakota": "http://www.sexoffender.nd.gov/", "Ohio": "http://www.communitynotification.com/oh/ohio/", "Oklahoma": "https://sors.doc.ok.gov/", "Pennsylvania": "http://www.pameganslaw.state.pa.us/", "Rhode Island": "http://www.sheriffalerts.com/cap_main.php?office=56404", "South Carolina": "http://scor.sled.sc.gov/", "South Dakota": "https://sor.sd.gov/", "Tennessee": "https://sor.tbi.tn.gov/", "Texas": "https://publicsite.dps.texas.gov/SexOffenderRegistry", "Utah": "http://www.communitynotification.com/cap_office_disclaimer.php?office=54438", "Vermont": "http://vcic.vermont.gov/sor", "Virginia": "https://www.vspsor.com/", "West Virginia": "https://apps.wv.gov/StatePolice/SexOffender/", "Wisconsin": "https://appsdoc.wi.gov/public", "Wyoming": "http://www.communitynotification.com/cap_main.php?office=55699"}).map(([st, url]) => [st, {all: url, label: `Open the ${st} registry`}])),
-  Tennessee: {all: 'https://sor.tbi.tn.gov/', label: 'Open Tennessee\'s registry', note: ' (accept the TBI disclaimer, then use its map)'},
-  Missouri: {all: 'https://www.mshp.dps.missouri.gov/MSHPWeb/PatrolDivisions/CRID/SOR/SORPage.html', label: 'Open Missouri\'s registry', note: ' (choose "I agree" to the disclaimer, then search)'},
   Nevada: {all: 'https://sexoffenders.nv.gov/GeographicalSearch.aspx', label: 'Open Nevada\'s map search', note: ' (accept the state\'s conditions, then search by address or ZIP; lists Tier 2 and 3 offenders)'},
   Oregon: {all: 'https://sexoffenders.oregon.gov/', label: 'Open the Oregon registry', note: ' (lists only the highest-risk offenders)'},
 };
+/* States whose public registry site asks visitors to accept a disclaimer, but which also publish the
+   registry as an open map service: show the state's own disclaimer, word for word, and load pins only
+   after this viewer accepts it (once per browser session, like the state sites). */
+const GATED = {
+  Tennessee: {
+    abbr:'TN', agency:'Tennessee Bureau of Investigation', site:'https://sor.tbi.tn.gov/',
+    svc:'https://tnmap.tn.gov/arcgis/rest/services/PUBLIC_SAFETY/TBI_SEX_OFFENDER_REGISTRY/MapServer/0',
+    fields:'Classification,homeless,Tca1,Tca2,Tca3,Site,Tid', where:'1=1',
+    text:['The Tennessee Sex Offender Registry exists as a public information resource, allowing citizens to take proactive measures to ensure safety in their communities. Misuse of this information by individuals or groups to commit crimes (to include, but not limited to, threats, intimidation, stalking, or harassment) may be subject to prosecution or the potential of civil liability.',
+      'The information contained in the Tennessee Sex Offender Registry has been provided to TBI by the offender’s registering agency. The TBI does not guarantee the accuracy of this information. If you have reasonable proof that any of the information contained in an offender’s profile is inaccurate, please contact the offender’s registering agency, as listed above.',
+      'Because the Tennessee Sex Offender Registry database is updated daily, the accuracy of any offender information that is viewed and/or printed can only be assured on the day that it is viewed and/or printed.'],
+    kind: a => a.Classification === 'VIOLENT' ? 'v' : '',
+    person: a => {
+      const cls = {SEXUAL:'Sexual offender', VIOLENT:'Violent sexual offender', 'OFFENDER AGAINST CHILDREN':'Offender against children'}[a.Classification] || titleOff(a.Classification || 'Offender');
+      const offs = [a.Tca1, a.Tca2, a.Tca3].filter(Boolean).map(o => { const m = String(o).match(/^(\d\d\/\d\d\/\d{4})\s+(.*)$/); return m ? `${titleOff(m[2])} (${m[1].slice(-4)})` : titleOff(o); });
+      return `<b>${esc(cls)}</b>${a.homeless === 'YES' ? '<br>Homeless' : ''}${offs.length ? '<br>' + offs.map(esc).join('<br>') : ''}<br><span class="note">Registered with ${esc(titleOff(a.Site || ''))} · TBI ID ${esc(a.Tid || '')}</span>`;
+    },
+    link: () => `<a href="https://sor.tbi.tn.gov/" target="_blank" rel="noopener">Tennessee registry (search the TBI ID for the full record)</a>`,
+  },
+  Missouri: {
+    abbr:'MO', agency:'Missouri State Highway Patrol', site:'https://www.mshp.dps.missouri.gov/MSHPWeb/PatrolDivisions/CRID/SOR/SORPage.html',
+    svc:'https://www.mshp.dps.mo.gov/arcgis/rest/services/NSOR/MapServer/7',
+    fields:'TYPE,COMPLIANT,SID', where:"COMPLIANT <> 'O'",
+    text:['BY USING THIS SITE, YOU AGREE THAT YOU HAVE READ AND UNDERSTAND THE TERMS AND CONDITIONS OF THIS DISCLAIMER.',
+      'DISCLAIMER: IT IS ILLEGAL TO USE ANY INFORMATION REGARDING A REGISTERED SEXUAL OFFENDER TO FACILITATE THE COMMISSION OF A CRIME.',
+      'The information provided on this website is a supplement to the sex offender registries maintained by the registering officials in Missouri. The provided information only pertains to individuals who have been convicted of, found guilty, of or please guilty to committing or attempting to commit sexual offenses and may not reflect the entire criminal history of a particular individual. Individuals required to register for crimes of kidnapping, felonious restraint or child abuse may not be listed on this website. The Missouri State Highway Patrol ("Patrol"), Criminal Justice Information Services Division, has not considered or assessed the specific risk or re-offense with regard to any individual prior to their inclusion on this website and has not made a determination that any individual included on the website is dangerous. Individuals included on the website are included solely by virtue of their conviction record and Missouri state law. The primary purpose of providing this information is to make the information easily available and accessible, not to warn about any specific individual.',
+      'Notably, the maps of offense may not show all individuals in a given area. This is because home, work, school, and temporary address information may not be adequate to map. While this registry is updated daily in an effort to assure that the information on the website is complete and accurate, the Patrol makes no representation, express or implied, that the information contained on the website is accurate. Lastly, the information contained in the registry can change at any time. For example, the current residence, status or other information regarding an individual may not be accurate. Further, some information is gathered from the individuals themselves who may fail to provide complete or accurate information. Additional information and verification can be obtained from the registering official of the jurisdiction where the sex offender resides.'],
+    kind: () => '',
+    person: a => {
+      const typ = {H:'Home', W:'Work', S:'School', T:'Temporary'}[a.TYPE] || 'Other';
+      const st = {Y:'Compliant', N:'Non-compliant', P:'Pending registration', A:'Absconder (whereabouts unknown)', I:'Incarcerated'}[a.COMPLIANT] || 'Status not listed';
+      return `<b>${esc(typ)} address</b><br>${esc(st)}`;
+    },
+    link: () => `<a href="https://www.mshp.dps.missouri.gov/MSHPWeb/PatrolDivisions/CRID/SOR/SORPage.html" target="_blank" rel="noopener">Missouri registry (names, photos and offenses)</a>`,
+  },
+};
+const gateKey = st => 'vw:sorAccept:' + GATED[st].abbr;
+const gateOk = st => { try { return sessionStorage.getItem(gateKey(st)) === '1'; } catch(e) { return !!GATED[st].ok; } };
+const gateAccept = st => { GATED[st].ok = true; try { sessionStorage.setItem(gateKey(st), '1'); } catch(e) {} };
+let gateShown = {};
+function gateDialog(st){
+  const g = GATED[st];
+  let d = document.getElementById('gateDlg');
+  if (!d) {
+    d = document.createElement('div'); d.id = 'gateDlg'; d.className = 'gatedlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    document.body.append(d);
+  }
+  d.innerHTML = `<div class="gatebox"><h2>${esc(st)} Sex Offender Registry disclaimer</h2><p class="note">From the ${esc(g.agency)}. The state asks everyone to read and accept this before viewing the registry.</p><div class="gatetext">${g.text.map(t => `<p>${esc(t)}</p>`).join('')}</div>
+    <p class="note">Source: <a href="${esc(g.site)}" target="_blank" rel="noopener">${esc(g.agency)}</a></p>
+    <div class="gatebtns"><button type="button" class="gateno">Not now</button><button type="button" class="gateyes">I have read the disclaimer and accept</button></div></div>`;
+  d.hidden = false;
+  d.querySelector('.gateyes').focus();
+  d.querySelector('.gateyes').onclick = () => { gateAccept(st); d.hidden = true; loadSor(true); };
+  d.querySelector('.gateno').onclick = () => { d.hidden = true; gateStatus(st); };
+}
+function gateStatus(st){
+  const s = $('st-sor'); s.textContent = `${st}: `;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'linkbtn'; b.textContent = 'Read and accept the state’s disclaimer to see pins';
+  b.onclick = () => gateDialog(st); s.append(b);
+}
+async function gateLoad(st){
+  const g = GATED[st];
+  if (!gateOk(st)) { sorLayer.clearLayers(); if (!gateShown[st]) { gateShown[st] = true; gateDialog(st); } gateStatus(st); return; }
+  const my = ++mtSeq;
+  if (map.getZoom() < 11) { sorLayer.clearLayers(); $('st-sor').textContent = `${st}: zoom in to a town to see registrants`; return; }
+  const b = map.getBounds().pad(0.1);
+  $('st-sor').textContent = `Searching the ${st} registry…`;
+  try {
+    const q = new URLSearchParams({where:g.where, outFields:g.fields, returnGeometry:'true', outSR:'4326', f:'json', resultRecordCount:'1000', ...envParams([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])});
+    const j = await (await fetchT(`${g.svc}/query?` + q)).json();
+    if (j.error) throw new Error(j.error.message || 'query failed');
+    if (my !== mtSeq) return;
+    sorLayer.clearLayers();
+    const when = hhmm(new Date()), places = new Map();
+    for (const f of j.features || []) { const p = f.geometry; if (!p || !isFinite(p.x) || !isFinite(p.y) || !p.y) continue; const k = p.y.toFixed(5) + ',' + p.x.toFixed(5); (places.get(k) || places.set(k, {lat:p.y, lng:p.x, people:[]}).get(k)).people.push(f.attributes); }
+    for (const l of places.values()) {
+      const kinds = new Set(l.people.map(g.kind)), kind = kinds.has('v') ? 'v' : '';
+      const pop = () => `<div class="pp sorpop"><b>${l.people.length} registry address${l.people.length > 1 ? 'es' : ''} here${l.people.length >= 10 ? ' (likely a facility or shelter)' : ''}</b><ul>${l.people.map(a => `<li>${g.person(a)}</li>`).join('')}</ul>${g.link()}<span class="note">Live from the ${esc(g.agency)} · ${esc(when)}. Position may not be exact.</span></div>`;
+      L.marker([l.lat, l.lng], {icon:sorIcon(l.people.length, kind)}).bindPopup(pop, {maxWidth:300}).addTo(sorLayer);
+    }
+    const n = (j.features || []).length;
+    $('st-sor').textContent = `${st}: ${n}${j.exceededTransferLimit ? '+' : ''} in view · live ${when}` + (j.exceededTransferLimit ? ' · zoom in to see all' : '');
+  } catch(e) { if (my === mtSeq) $('st-sor').textContent = `${st} registry search failed: ` + e.message; }
+}
 async function waCityLink(c){
   let city = '', region = '';
   try {
     const g = await (await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${c.lng.toFixed(5)},${c.lat.toFixed(5)}&f=json`)).json();
     city = (g.address && g.address.City) || ''; region = (g.address && g.address.Region) || '';
   } catch(e) {}
+  if (GATED[region]) return gateLoad(region);
   const st = $('st-sor'), info = SOR_LINKS[region];
   st.textContent = '';
   const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
-  if (!info) { st.append('Pins are Idaho, Montana and D.C. only · ', link('https://www.nsopw.gov/', 'National registry search (all states)')); return; }
-  if (info.city && city) st.append(`${region}: `, link(info.city(city), `Open the official list for ${city}`), ' (pins are Idaho, Montana and D.C. only)');
-  else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho, Montana and D.C. only');
+  if (!info) { st.append('Pins are Idaho, Montana, D.C., Tennessee and Missouri only · ', link('https://www.nsopw.gov/', 'National registry search (all states)')); return; }
+  if (info.city && city) st.append(`${region}: `, link(info.city(city), `Open the official list for ${city}`), ' (pins are Idaho, Montana, D.C., Tennessee and Missouri only)');
+  else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho, Montana, D.C., Tennessee and Missouri only');
   waLastCity = city;
 }
 const sorIcon = (n, kind) => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
@@ -1494,7 +1586,7 @@ $('t-sor').addEventListener('change', () => {
   const on = $('t-sor').checked;
   $('sub-sor').hidden = !on;
   if (on) { sorLayer.addTo(map); loadSor(true); }
-  else { map.removeLayer(sorLayer); sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Off · pins for Idaho, Montana and D.C.; links for other states'; }
+  else { map.removeLayer(sorLayer); sorLayer.clearLayers(); sorLast = null; $('st-sor').textContent = 'Off · pins for ID, MT, DC, TN and MO; links for other states'; }
 });
 $('sorRad').onchange = () => loadSor(true);
 $('sorHere').onclick = () => loadSor(true);
