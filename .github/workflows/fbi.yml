@@ -1,7 +1,7 @@
 name: FBI crime statistics
 on:
   schedule:
-    - cron: "23 * * * *"   # hourly: refreshes the ~430 agencies checked longest ago
+    - cron: "23 */6 * * *"   # GitHub often delays or skips frequent schedules, so each run works through several hourly batches
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,24 +11,27 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Get the current data
-        run: git clone -q --depth 1 -b fbi-data "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" prev || mkdir -p prev; mkdir -p out; cp prev/*.json out/ 2>/dev/null || true
-      - run: python scripts/fbi_crime.py
+      - name: Fetch in hourly batches and publish after each (API key allows ~1,000 requests an hour)
         env:
           FBI_API_KEY: ${{ secrets.FBI_API_KEY }}
           OUT: out
-      - name: Publish to the fbi-data branch (single commit, no history)
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cd out
-          git init -q -b fbi-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          git add *.json
-          git commit -qm "FBI crime statistics"
-          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" fbi-data
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git clone -q --depth 1 -b fbi-data "https://x-access-token:${TOKEN}@github.com/${REPO}.git" prev || mkdir -p prev
+          mkdir -p out; cp prev/*.json out/ 2>/dev/null || true
+          for i in 1 2 3 4 5; do
+            python scripts/fbi_crime.py || echo "batch $i failed"
+            rm -rf pub && mkdir pub && cp out/*.json pub/ && cd pub
+            git init -q -b fbi-data && git add *.json && git commit -qm "FBI crime statistics" && git push -q --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" fbi-data
+            cd ..
+            [ "$i" = 5 ] || sleep 3500
+          done
