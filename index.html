@@ -47,7 +47,7 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
 .sw input:checked+span::after{left:21px}
 .sub{padding:4px 0 10px 22px;display:grid;gap:8px}
 .lgroup{border-bottom:1px solid var(--line)}
-.lgroup>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 0 8px;font-weight:700;font-size:14px;color:var(--ink)}
+.lgroup>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 0;min-height:44px;font-weight:700;font-size:14px;color:var(--ink)}
 .lgroup>summary::-webkit-details-marker{display:none}
 .lgroup>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}
 .lgroup[open]>summary::before{transform:rotate(45deg)}
@@ -161,7 +161,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
     <h2>Go to</h2>
     <div class="row" id="goto"><button data-jump="43.62,-116.40,11">Treasure Valley</button><button data-jump="47.61,-122.33,12">Seattle</button><button data-jump="47.67,-122.12,13">Redmond</button><button data-jump="47.45,-122.25,10">King County</button><button data-jump="47.857,-121.975,14">Monroe</button></div>
     <h2>Layers</h2>
-    <details class="lgroup" id="grp-crime" open>
+    <details class="lgroup" id="grp-crime">
       <summary><span>Crime &amp; safety</span><em class="gcount" data-group="crime"></em></summary>
       <div class="layer">
         <span class="dot" style="background:var(--crime)"></span>
@@ -208,7 +208,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       </div>
     </details>
 
-    <details class="lgroup" id="grp-risk" open>
+    <details class="lgroup" id="grp-risk">
       <summary><span>Risk &amp; conflict</span><em class="gcount" data-group="risk"></em></summary>
       <div class="layer">
         <span class="dot" style="background:#8c62aa"></span>
@@ -275,7 +275,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       </div>
     </details>
 
-    <details class="lgroup" id="grp-env" open>
+    <details class="lgroup" id="grp-env">
       <summary><span>Environment</span><em class="gcount" data-group="env"></em></summary>
       <div class="layer">
         <span class="dot" style="background:var(--wx)"></span>
@@ -329,7 +329,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       </div>
     </details>
 
-    <details class="lgroup" id="grp-traffic" open>
+    <details class="lgroup" id="grp-traffic">
       <summary><span>Traffic &amp; tracking</span><em class="gcount" data-group="traffic"></em></summary>
       <div class="layer">
         <span class="dot" style="background:var(--traf)"></span>
@@ -399,7 +399,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       </div>
     </details>
 
-    <details class="lgroup" id="grp-places" open>
+    <details class="lgroup" id="grp-places">
       <summary><span>Places &amp; people</span><em class="gcount" data-group="places"></em></summary>
       <div class="layer">
         <span class="dot" style="background:#1971c2"></span>
@@ -2535,13 +2535,15 @@ map.on('moveend', () => { clearTimeout(grMoveT); grMoveT = setTimeout(grRegionSy
 {
   const groups = [...document.querySelectorAll('.lgroup')];
   for (const g of groups) {
+    // drop-downs start closed; open the ones left open last time or that have a layer on
     const saved = store.get('grp-' + g.id, null);
-    if (saved === false) g.open = false;
+    if (saved === true || (saved === null && g.querySelector('.layer input[type=checkbox]:checked'))) g.open = true;
     g.addEventListener('toggle', () => store.set('grp-' + g.id, g.open));
   }
   const count = () => { for (const g of groups) { const n = g.querySelectorAll('.layer input[type=checkbox]:checked').length; const el = g.querySelector('.gcount'); el.textContent = n ? `${n} on` : ''; el.classList.toggle('on', n > 0); } };
   document.getElementById('panel').addEventListener('change', count);
-  setTimeout(count, 0); setTimeout(count, 1500);
+  const openActive = () => { for (const g of groups) if (!g.open && store.get('grp-' + g.id, null) === null && g.querySelector('.layer input[type=checkbox]:checked')) g.open = true; };
+  setTimeout(() => { count(); openActive(); }, 0); setTimeout(() => { count(); openActive(); }, 1500);
 }
 /* ---------- layer switching + refresh loops ---------- */
 const timers = {};
