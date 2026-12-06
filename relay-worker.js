@@ -12,6 +12,8 @@
 //                                     unzipped and returned as plain TLE text, cached 3 hours
 //   /launches                       Launch Library 2 upcoming launches (JSON), cached 30 minutes; only used if the
 //                                     map can't reach Launch Library directly
+//   /swpc/FILE                      NOAA SWPC aurora forecast or Kp index JSON (two allowed files), cached 5 minutes
+//   /reentries                      predicted reentries in the next 7 days (sat.trackr.live), cached 1 hour
 
 const SOURCES = (lat, lon, nm) => [
   `https://api.adsb.lol/v2/point/${lat}/${lon}/${nm}`,
@@ -164,6 +166,16 @@ export default {
         return new Response(await r.text(), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=1800' } });
       } catch (e) { return json({ error: 'launch schedule lookup failed' }, 502); }
     }
-    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad=, /gp/GROUP, /classfd or /launches' }, 404);
+    const sw = url.pathname.match(/^\/swpc\/(ovation_aurora_latest|planetary_k_index_1m)\.json$/);
+    if (sw || url.pathname === '/reentries') {
+      const src = sw ? `https://services.swpc.noaa.gov/json/${sw[1]}.json` : 'https://sat.trackr.live/api/v1/reentries/upcoming?within_hours=168';
+      const ttl = sw ? 300 : 3600;
+      try {
+        const r = await fetch(src, { headers: { 'User-Agent': 'valley-watch-map-relay' }, cf: { cacheTtl: ttl, cacheEverything: true } });
+        if (!r.ok) return json({ error: 'source returned ' + r.status }, 502);
+        return new Response(await r.text(), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + ttl } });
+      } catch (e) { return json({ error: 'lookup failed' }, 502); }
+    }
+    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad=, /gp/GROUP, /classfd, /launches, /swpc/FILE or /reentries' }, 404);
   },
 };

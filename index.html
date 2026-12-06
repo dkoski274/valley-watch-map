@@ -416,6 +416,8 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
           <option value="active">Everything active (10,000+, slowest)</option>
         </select>
         <div class="cenkey" id="satKey"></div>
+        <p class="note" style="margin:8px 0 2px"><b>Bright passes you can see from the map center</b>, next 3 days</p>
+        <div id="satPasses" class="lchlist"></div>
         <p class="note">Live positions computed in your browser every couple of seconds from <a href="https://celestrak.org/" target="_blank" rel="noopener">CelesTrak</a> orbit data, using the same SGP4 model the US Space Force uses. Tap a satellite for what it does, its speed and height, its path for the next orbit, and when it next passes over the middle of the map. Military and classified satellites aren't in the public data; their orbits come from <a href="https://mmccants.org/tles/index.html" target="_blank" rel="noopener">Mike McCants' collection</a> of amateur observers' estimates and can be off by minutes if a satellite hasn't been seen lately or has changed orbit.</p>
       </div>
       <div class="layer">
@@ -426,6 +428,24 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <div class="sub" id="sub-lch" hidden>
         <div id="lchList" class="lchlist"></div>
         <p class="note">Upcoming launches worldwide from <a href="https://thespacedevs.com/llapi" target="_blank" rel="noopener">Launch Library 2</a> (The Space Devs), checked every 30 minutes. Orange triangles mark pads with a launch coming up; tap a launch below to fly to its pad. Dates slip often, so the countdown is only as good as the latest update.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#2fd27a"></span>
+        <span class="lname">Aurora forecast<span class="status" id="st-aur">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-aur"><span></span></label>
+      </div>
+      <div class="sub" id="sub-aur" hidden>
+        <div class="cenkey" id="aurKey"></div>
+        <p class="note">NOAA Space Weather Prediction Center's 30-minute aurora forecast (OVATION model), checked every 10 minutes: the chance of aurora overhead in each spot. From Idaho, aurora is usually seen low on the northern horizon when the band reaches southern Canada, and only on dark, clear nights away from city lights. Kp is the planetary geomagnetic index: 5 or more is a storm.</p>
+      </div>
+      <div class="layer">
+        <span class="dot" style="background:#e8590c"></span>
+        <span class="lname">Reentries this week<span class="status" id="st-rnt">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-rnt"><span></span></label>
+      </div>
+      <div class="sub" id="sub-rnt" hidden>
+        <div id="rntList" class="lchlist"></div>
+        <p class="note">Satellites and rocket stages predicted to fall back and burn up in the next 7 days, from US Space Force reentry predictions (TIP messages) as collected by <a href="https://sat.trackr.live/text/decays" target="_blank" rel="noopener">sat.trackr.live</a>, checked hourly. The marker is where each object is right now and the dashed line is its next orbit. Predictions carry a window of many hours, so it could come down anywhere along its path; nearly everything burns up completely.</p>
       </div>
     </details>
 
@@ -491,7 +511,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Launches: Launch Library 2. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Launches: Launch Library 2. Aurora: NOAA SWPC. Reentries: Space Force TIP via sat.trackr.live. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -2295,6 +2315,187 @@ $('t-lch').addEventListener('change', () => {
 });
 setInterval(() => { document.querySelectorAll('.leaflet-popup .lchcd').forEach(el => { const l = lchData.find(x => String(x.id) === el.dataset.id); if (l) el.textContent = lchCount(l); }); }, 1000);
 
+/* ---------- bright visible passes (ISS, Tiangong, Hubble) from the map center ---------- */
+const PASS_SATS = [[/^ISS \(ZARYA\)/, 'ISS'], [/^CSS \(TIANHE\)|^TIANHE/, 'Tiangong'], [/^HST$/, 'Hubble']];
+let passSeq = 0, passKey = '';
+function sunEci(t){
+  const n = (t.getTime() / 864e5 + 2440587.5) - 2451545, g = (357.529 + 0.98560028 * n) * D2R, q = 280.459 + 0.98564736 * n;
+  const lam = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * D2R, eps = (23.439 - 4e-7 * n) * D2R, r = (1.00014 - 0.01671 * Math.cos(g) - 0.00014 * Math.cos(2 * g)) * 149597870.7;
+  return {x:r * Math.cos(lam), y:r * Math.cos(eps) * Math.sin(lam), z:r * Math.sin(eps) * Math.sin(lam)};
+}
+function sunlit(pos, sn){
+  const sl = Math.hypot(sn.x, sn.y, sn.z), ux = sn.x / sl, uy = sn.y / sl, uz = sn.z / sl, d = pos.x * ux + pos.y * uy + pos.z * uz;
+  if (d > 0) return true;
+  return Math.hypot(pos.x - d * ux, pos.y - d * uy, pos.z - d * uz) > 6371;
+}
+function findPasses(rec, obs, from, hours){
+  const out = []; let cur = null;
+  for (let t = from; t < from + hours * 36e5; t += 30e3) {
+    const d = new Date(t), pv = satellite.propagate(rec, d);
+    if (!pv || !pv.position) continue;
+    const gm = satellite.gstime(d), la = satellite.ecfToLookAngles(obs, satellite.eciToEcf(pv.position, gm)), el = la.elevation / D2R;
+    if (el > 10) {
+      const sn = sunEci(d), sunEl = satellite.ecfToLookAngles(obs, satellite.eciToEcf(sn, gm)).elevation / D2R;
+      const vis = sunEl < -6 && sunlit(pv.position, sn);
+      if (!cur) cur = {start:t, maxEl:0, vis:[]};
+      if (el > cur.maxEl) { cur.maxEl = el; cur.maxT = t; cur.maxAz = la.azimuth / D2R; }
+      if (vis) cur.vis.push({t, el, az:la.azimuth / D2R});
+    } else if (cur) { if (cur.vis.length && cur.maxEl >= 15) out.push(cur); cur = null; }
+  }
+  return out;
+}
+async function loadPasses(){
+  const box = $('satPasses'); if (!box || !$('t-sat').checked) return;
+  const c = map.getCenter(), key = c.lat.toFixed(1) + ',' + c.lng.toFixed(1);
+  if (key === passKey && box.childElementCount) return;
+  passKey = key; const my = ++passSeq;
+  box.innerHTML = '<p class="note">Working out passes…</p>';
+  try {
+    const texts = await Promise.all(['stations', 'science'].map(g => satFetch(g)));
+    if (my !== passSeq) return;
+    const all = texts.flatMap(t => satParse(t, 'stations'));
+    const obs = {latitude:c.lat * D2R, longitude:c.lng * D2R, height:0.8}, rows = [];
+    for (const [re, label] of PASS_SATS) {
+      const s = all.find(x => re.test(x.name)); if (!s) continue;
+      for (const ps of findPasses(s.rec, obs, Date.now(), 72)) {
+        const v0 = ps.vis[0], vMax = ps.vis.reduce((a, b) => b.el > a.el ? b : a), v1 = ps.vis[ps.vis.length - 1];
+        if (vMax.el < 15) continue;
+        rows.push({t:v0.t, label, html:`<span class="lchw">${esc(new Date(v0.t).toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}))}</span><b>${esc(label)}</b><span class="lchs">${esc(`Appears in the ${compass(v0.az)}, highest ${Math.round(vMax.el)}° in the ${compass(vMax.az)}, gone in the ${compass(v1.az)} after ${Math.max(1, Math.round((v1.t - v0.t) / 6e4))} min`)}</span>`});
+      }
+    }
+    rows.sort((a, b) => a.t - b.t);
+    box.innerHTML = rows.length ? rows.slice(0, 10).map(r => `<div class="lchrow" style="cursor:default">${r.html}</div>`).join('') : '<p class="note">No bright passes in the dark hours of the next 3 days. Passes come in runs of several days, a few weeks apart.</p>';
+  } catch(e) { if (my === passSeq) box.innerHTML = `<p class="note">Couldn't work out passes: ${esc(e.message)}</p>`; }
+}
+$('t-sat').addEventListener('change', () => { if ($('t-sat').checked) { passKey = ''; loadPasses(); } else $('satPasses').innerHTML = ''; });
+let passTimer = 0;
+map.on('moveend', () => { if (!$('t-sat').checked) return; clearTimeout(passTimer); passTimer = setTimeout(loadPasses, 800); });
+setInterval(() => { if ($('t-sat').checked && !document.hidden) { passKey = ''; loadPasses(); } }, 30 * 6e4);
+
+/* ---------- aurora forecast: NOAA SWPC OVATION ---------- */
+const aurLayer = L.layerGroup(), aurRender = L.canvas({padding:.3});
+let aurSeq = 0, aurGrid = null;
+const aurColor = p => p >= 50 ? '#e03131' : p >= 30 ? '#f59f00' : p >= 15 ? '#94d82d' : '#2fd27a';
+async function swpc(file){
+  const relay = store.get('relay', ''), urls = [`https://services.swpc.noaa.gov/json/${file}`].concat(relay ? [`${relay}/swpc/${file}`] : []);
+  let err;
+  for (const u of urls) { try { const r = await fetchT(u, 25000, 1); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } catch(e) { err = e; } }
+  throw err;
+}
+function aurAt(lat, lng){ if (!aurGrid) return null; const lo = ((Math.round(lng) % 360) + 360) % 360, la = Math.round(lat); return aurGrid.get(lo + ',' + la) || 0; }
+function aurStatus(kp){
+  const c = map.getCenter(), here = aurAt(c.lat, c.lng), lo = ((Math.round(c.lng) % 360) + 360) % 360;
+  let edge = null; for (let la = 30; la <= 80; la++) { if ((aurGrid.get(lo + ',' + la) || 0) >= 10) { edge = la; break; } }
+  $('st-aur').textContent = `${kp != null ? 'Kp ' + kp + ' · ' : ''}${here}% chance overhead at map center` + (edge != null ? ` · band reaches ${edge}°N at this longitude` : ' · band north of 80°N here');
+}
+let aurKp = null;
+async function loadAur(){
+  if (!$('t-aur').checked) return;
+  const my = ++aurSeq;
+  if (!aurGrid) $('st-aur').textContent = 'Loading…';
+  try {
+    const [ov, kp] = await Promise.all([swpc('ovation_aurora_latest.json'), swpc('planetary_k_index_1m.json').catch(() => null)]);
+    if (my !== aurSeq || !$('t-aur').checked) return;
+    aurGrid = new Map(); aurLayer.clearLayers();
+    const cL = map.getCenter().lng;
+    for (const [lo, la, p] of ov.coordinates || []) {
+      aurGrid.set(lo + ',' + la, p);
+      if (p < 5 || Math.abs(la) < 25) continue;
+      const lng = lo > 180 ? lo - 360 : lo, sh = 360 * Math.round((cL - lng) / 360);
+      L.rectangle([[la - .5, lng - .5 + sh], [la + .5, lng + .5 + sh]], {renderer:aurRender, stroke:false, fillColor:aurColor(p), fillOpacity:Math.min(.75, .18 + p / 100), interactive:false}).addTo(aurLayer);
+    }
+    const last = Array.isArray(kp) && kp.length ? kp[kp.length - 1] : null;
+    aurKp = last ? (last.estimated_kp != null ? (+last.estimated_kp).toFixed(1) : last.kp_index) : null;
+    aurStatus(aurKp);
+    legendRows($('aurKey'), [['#2fd27a', '5–15%'], ['#94d82d', '15–30%'], ['#f59f00', '30–50%'], ['#e03131', '50%+']], true);
+  } catch(e) { if (my === aurSeq) $('st-aur').textContent = 'Aurora forecast unavailable · ' + e.message; }
+}
+$('t-aur').addEventListener('change', () => {
+  const on = $('t-aur').checked;
+  hazToggle('aur', on, () => every('aur', loadAur, 10 * 6e4), [aurLayer], 'aur');
+  if (!on) aurGrid = null;
+});
+map.on('moveend', () => { if ($('t-aur').checked && aurGrid) aurStatus(aurKp); });
+
+/* ---------- reentries this week: Space Force TIP predictions via sat.trackr.live ---------- */
+const rntLayer = L.layerGroup();
+let rntSeq = 0, rnt = [];
+async function rntFetch(){
+  const c = store.get('rnt', null);
+  if (c && Date.now() - c.at < 60 * 6e4) return c.data;
+  const relay = store.get('relay', ''), urls = ['https://sat.trackr.live/api/v1/reentries/upcoming?within_hours=168'].concat(relay ? [`${relay}/reentries`] : []);
+  let err;
+  for (const u of urls) {
+    try { const r = await fetchT(u, 25000, 1); if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json(); if (!Array.isArray(j.data)) throw new Error('unexpected reply');
+      const data = j.data.map(x => ({norad:+x.norad_id, name:String(x.name || 'NORAD ' + x.norad_id), type:String(x.object_type || ''), t:Date.parse(String(x.predicted_decay).replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(x.predicted_decay) ? '' : 'Z')), win:+x.confidence_window_hours || null}));
+      store.set('rnt', {at:Date.now(), data}); return data; } catch(e) { err = e; }
+  }
+  if (c) return c.data;
+  throw err;
+}
+async function rntTle(norad){
+  const k = 'tle-' + norad, c = store.get(k, null);
+  if (c && Date.now() - c.at < 2 * 36e5) return c.text;
+  const r = await fetchT(`https://celestrak.org/NORAD/elements/gp.php?CATNR=${norad}&FORMAT=tle`, 20000, 1), t = await r.text();
+  if (!r.ok || !/^1 /m.test(t)) throw new Error('no orbit');
+  store.set(k, {at:Date.now(), text:t}); return t;
+}
+const rntType = t => /PAYLOAD/i.test(t) ? 'Satellite' : /ROCKET/i.test(t) ? 'Rocket stage' : /DEBRIS/i.test(t) ? 'Debris' : (t || 'Object');
+function rntCount(o){ const d = o.t - Date.now(); if (d < 0) return 'Window open or passed'; const D = Math.floor(d / 864e5), h = Math.floor(d % 864e5 / 36e5), m = Math.floor(d % 36e5 / 6e4); return 'in ' + (D ? D + 'd ' : '') + h + 'h ' + m + 'm'; }
+function rntPopup(o){
+  const rows = [['Type', rntType(o.type)], ['Predicted reentry', new Date(o.t).toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) + (o.win ? ` ± ${o.win} h` : '')], ['Countdown', rntCount(o)], ['Height now', o.alt != null ? `${Math.round(o.alt * KM_MI)} mi` : ''], ['NORAD ID', String(o.norad)]]
+    .filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  return `<div class="pp ctrypop"><b>${esc(o.name)}</b><p class="note" style="margin:4px 0 6px">Predicted to fall back into the atmosphere. With a window of ${esc(o.win || 'several')} hours it could come down anywhere along its path; the dashed line is its next orbit.</p><table>${rows}</table><a href="https://www.n2yo.com/satellite/?s=${o.norad}" target="_blank" rel="noopener">Track it on N2YO</a></div>`;
+}
+function rntMove(){
+  if (!$('t-rnt').checked) return;
+  const now = new Date(), gm = satellite.gstime(now), cL = map.getCenter().lng;
+  for (const o of rnt) {
+    if (!o.rec || !o.m) continue;
+    const pv = satellite.propagate(o.rec, now); if (!pv || !pv.position) continue;
+    const g = satellite.eciToGeodetic(pv.position, gm), lng = satellite.degreesLong(g.longitude);
+    o.alt = g.height; o.m.setLatLng([satellite.degreesLat(g.latitude), lng + 360 * Math.round((cL - lng) / 360)]);
+  }
+}
+function rntTrack(o){
+  const pts = []; let prev = null, off = 0, per = 1440 / (o.mm || 16);
+  for (let i = 0; i <= 120; i++) {
+    const t = new Date(Date.now() + i / 120 * per * 6e4), pv = satellite.propagate(o.rec, t); if (!pv || !pv.position) continue;
+    const g = satellite.eciToGeodetic(pv.position, satellite.gstime(t)); let lng = satellite.degreesLong(g.longitude);
+    if (prev == null) off = 360 * Math.round((map.getCenter().lng - lng) / 360); else if (lng + off - prev > 180) off -= 360; else if (lng + off - prev < -180) off += 360;
+    prev = lng + off; pts.push([satellite.degreesLat(g.latitude), prev]);
+  }
+  return L.polyline(pts, {color:'#e8590c', weight:2, dashArray:'5 5', opacity:.8, interactive:false});
+}
+async function loadRnt(){
+  if (!$('t-rnt').checked) return;
+  const my = ++rntSeq;
+  if (!rnt.length) $('st-rnt').textContent = 'Loading…';
+  try {
+    const d = (await rntFetch()).filter(o => o.t > Date.now() - 12 * 36e5).sort((a, b) => a.t - b.t);
+    if (my !== rntSeq || !$('t-rnt').checked) return;
+    rntLayer.clearLayers(); rnt = d;
+    await Promise.all(rnt.map(async o => { try { const s = satParse(await rntTle(o.norad), 'active')[0]; if (s) { o.rec = s.rec; o.mm = s.mm; } } catch(e) {} }));
+    if (my !== rntSeq || !$('t-rnt').checked) return;
+    for (const o of rnt) {
+      if (!o.rec) continue;
+      const tr = rntTrack(o);
+      o.m = L.circleMarker([0, 0], {radius:6, color:'#fff', weight:1.5, fillColor:'#e8590c', fillOpacity:1}).bindTooltip(esc(o.name), {direction:'top'}).bindPopup(() => rntPopup(o), {maxWidth:300}).addTo(rntLayer);
+      o.m.on('popupopen', () => tr.addTo(rntLayer)).on('popupclose', () => rntLayer.removeLayer(tr));
+    }
+    rntMove();
+    $('rntList').innerHTML = rnt.map((o, i) => `<button class="lchrow" data-i="${i}"><span class="lchw">${esc(new Date(o.t).toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) + (o.win ? ` ± ${o.win} h` : ''))}</span><b>${esc(o.name)}</b><span class="lchs">${esc(rntType(o.type))}${o.rec ? '' : ' · no current orbit data'}</span><span class="lchcd">${esc(rntCount(o))}</span></button>`).join('') || '<p class="note">Nothing predicted to reenter in the next 7 days.</p>';
+    $('st-rnt').textContent = `${rnt.length} predicted in the next 7 days`;
+  } catch(e) { if (my === rntSeq) $('st-rnt').textContent = 'Reentry predictions unavailable · ' + e.message; }
+}
+$('rntList').addEventListener('click', e => { const b = e.target.closest('.lchrow'); if (!b) return; const o = rnt[+b.dataset.i]; if (!o || !o.m) return; map.flyTo(o.m.getLatLng(), Math.min(map.getZoom(), 4), {duration:1}); map.once('moveend', () => o.m.openPopup()); });
+$('t-rnt').addEventListener('change', () => {
+  const on = $('t-rnt').checked;
+  hazToggle('rnt', on, () => { every('rnt', loadRnt, 60 * 6e4 + 5e3); every('rntpos', rntMove, 3000); }, [rntLayer], 'rnt');
+  if (!on) { stop('rntpos'); rnt = []; $('rntList').innerHTML = ''; }
+});
+
+
 /* air quality: EPA AirNow monitors; smoke: NOAA Hazard Mapping System */
 const AIRNOW = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Air_Now_Current_Monitors_Ozone_and_PM/FeatureServer/0';
 const HMS = 'https://services2.arcgis.com/C8EMgrsFcRFL6LrL/arcgis/rest/services/NOAA_Satellite_Smoke_Detection_(v1)/FeatureServer/0';
@@ -2884,7 +3085,7 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
-for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr', 'sat', 'lch']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
+for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr', 'sat', 'lch', 'aur', 'rnt']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
 if (store.get('on-fbi', false)) { $('t-fbi').checked = true; $('sub-fbi').hidden = false; fbiLayer.addTo(map); loadFbi(); }
 if (store.get('on-cen', false)) { $('t-cen').checked = true; $('sub-cen').hidden = false; cenLayer.addTo(map); loadCensus(); }
 if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }
