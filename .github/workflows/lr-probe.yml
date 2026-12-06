@@ -9,7 +9,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pdfplumber==0.11.4
+      - run: pip install pdfplumber==0.11.4 pymupdf==1.24.10
       - name: Dump the weekly PDF layout
         run: |
           mkdir out && cd out
@@ -25,6 +25,13 @@ jobs:
                   out.append({"page": i, "w": p.width, "h": p.height, "text": p.extract_text(),
                               "words": [[round(w["x0"]), round(w["top"]), w["text"]] for w in p.extract_words()]})
           json.dump(out, open("dump.json", "w"))
+          import fitz
+          doc = fitz.open("w.pdf"); mu = []
+          for i in (4, 6):
+              pg = doc[i]
+              mu.append({"page": i, "rot": pg.rotation, "words": [[round(w[0]), round(w[1]), round(w[2]), round(w[3]), w[4]] for w in pg.get_text("words")],
+                         "dirs": sorted({(round(l["dir"][0], 2), round(l["dir"][1], 2)) for b in pg.get_text("dict")["blocks"] for l in b.get("lines", [])})})
+          json.dump(mu, open("mu.json", "w"))
           PY
           git init -q -b lr-tmp && git add . && git -c user.name=bot -c user.email=bot@x commit -qm probe
           git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" lr-tmp
