@@ -471,7 +471,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -626,6 +626,62 @@ const CRIME_SOURCES = [
       }
       return out;
     } },
+  { id:'kcmo', name:'Kansas City', box:[[38.83,-94.77],[39.36,-94.38]],
+    async load(days){
+      // KCPD publishes one dataset per year ("KCPD Crime Data 2026"); one row per person involved, so rows are merged per report and offense
+      const since = sinceDate(days), ids = store.get('kcpd-ids', {});
+      const years = []; for (let y = +since.slice(0, 4); y <= new Date().getFullYear(); y++) years.push(y);
+      for (const y of years) if (!ids[y]) {
+        const j = await (await fetch('https://api.us.socrata.com/api/catalog/v1?domains=data.kcmo.org&q=' + encodeURIComponent(`KCPD Crime Data ${y}`) + '&limit=10')).json();
+        const hit = (j.results || []).find(r => r.resource.type === 'dataset' && r.resource.name.trim() === `KCPD Crime Data ${y}`);
+        if (hit) ids[y] = hit.resource.id;
+      }
+      store.set('kcpd-ids', ids);
+      const PERSON = /^(09[ABC]|100|11[ABCD]|13[ABC]|36[AB]|64[AB])$/, SOCIETY = /^(35[AB]|39[ABCD]|370|40[ABC]|520|720|90[BCDEFGHJ])$/;
+      const seen = new Set(), out = [];
+      for (const y of years) {
+        if (!ids[y]) continue;
+        for (let offset = 0; offset < 300000; offset += 50000) {
+          const q = new URLSearchParams({'$select':'report,report_date,offense,ibrs,description,beat,address,location', '$where':`report_date >= '${since}' AND location IS NOT NULL`, '$order':':id', '$limit':50000, '$offset':offset});
+          const r = await fetch(`https://data.kcmo.org/resource/${ids[y]}.json?` + q);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const j = await r.json();
+          for (const a of j) {
+            const k = a.report + '|' + a.ibrs; if (seen.has(k)) continue; seen.add(k);
+            const c = a.location && a.location.coordinates; if (!c || !isFinite(c[1]) || c[1] < 38) continue;
+            const code = String(a.ibrs || '').toUpperCase();
+            out.push({lat:c[1], lng:c[0], city:'Kansas City', type:PERSON.test(code) ? 'Person' : SOCIETY.test(code) ? 'Society' : code === '90Z' || !code ? 'Other' : 'Property', group:a.offense, desc:a.description !== a.offense ? a.description : '', addr:a.address, when:a.report_date ? Date.parse(a.report_date) : null, sev:'', area:a.beat ? 'beat ' + a.beat : ''});
+          }
+          $('st-crime').textContent = `Loading Kansas City… ${out.length.toLocaleString()} reports`;
+          if (j.length < 50000) break;
+        }
+      }
+      return out;
+    } },
+  { id:'memphis', name:'Memphis', box:[[34.99,-90.16],[35.27,-89.63]],
+    async load(days){
+      const URL = 'https://services2.arcgis.com/saWmpKJIUAjyyNVc/arcgis/rest/services/MPD_Public_Safety_Incidents/FeatureServer/0/query';
+      const where = `Offense_Datetime >= TIMESTAMP '${sinceDate(days)} 00:00:00' AND Latitude > 30`;
+      const CAT = {'CRIMES AGAINST PERSONS':'Person', 'CRIMES AGAINST PROPERTY':'Property', 'CRIMES AGAINST SOCIETY':'Society'};
+      const cj = await (await fetch(URL + '?' + new URLSearchParams({where, returnCountOnly:'true', f:'json'}))).json();
+      if (cj.error) throw new Error(cj.error.message || 'query failed');
+      const total = Math.min(cj.count || 0, 90000), PAGE = 1000, out = [];
+      const page = async offset => {
+        const q = new URLSearchParams({where, outFields:'Offense_Datetime,UCR_Category,UCR_Description,NIBRS_Offense_Group,Street_Address,Precinct,Latitude,Longitude', returnGeometry:'false', f:'json', resultOffset:offset, resultRecordCount:PAGE, orderByFields:'ObjectId'});
+        for (let t = 0; t < 3; t++) { try { const j = await (await fetch(URL + '?' + q)).json(); if (!j.error) return j.features || []; } catch(e) {} }
+        throw new Error('Memphis page failed');
+      };
+      for (let o = 0; o < total; o += PAGE * 6) {
+        const batch = await Promise.all([0, 1, 2, 3, 4, 5].map(i => o + i * PAGE).filter(x => x < total).map(page));
+        for (const f of batch.flat()) {
+          const a = f.attributes, lat = +a.Latitude, lng = +a.Longitude;
+          if (!isFinite(lat) || !isFinite(lng) || lat < 30) continue;
+          out.push({lat, lng, city:'Memphis', type:CAT[a.NIBRS_Offense_Group] || 'Other', group:titleCase(a.UCR_Category), desc:a.UCR_Description && a.UCR_Description !== a.UCR_Category ? titleCase(a.UCR_Description) : '', addr:String(a.Street_Address || '').trim(), when:a.Offense_Datetime, sev:'', area:a.Precinct ? titleCase(a.Precinct) + ' precinct' : ''});
+        }
+        $('st-crime').textContent = `Loading Memphis… ${out.length.toLocaleString()} of ${total.toLocaleString()} reports`;
+      }
+      return out;
+    } },
   { id:'monroe', name:'Monroe', box:[[47.80,-122.10],[47.92,-121.85]],
     async load(days){
       const r = await fetch('data/monroe.json?' + Math.floor(Date.now() / 36e5));
@@ -713,7 +769,7 @@ function drawHot(rows){
     const street = Object.entries(b.st).sort((x,y) => y[1] - x[1])[0]?.[0] || '';
     const label = b.area ? `${b.city} ${b.area}${street ? ' · near ' + street : ''}` : `${b.city} · ${street || 'area'}`;
     return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>${esc(label)}</b><em>${b.n}</em></button>`;
-  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County or Monroe.</p>';
+  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Monroe, Kansas City or Memphis.</p>';
 }
 $('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 15); });
 $('crimeDays').onchange = () => loadCrime(false);
