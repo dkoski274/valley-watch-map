@@ -221,10 +221,13 @@ def main():
     queue = [a for st in STATES for a in lists["states"].get(st, []) if (a.get("agency_type_name") or "") != "State Police"]
     # agencies for cities in scripts/fbi_priority.json go first while they have never been checked
     try:
-        prio = {(st, norm(c)) for st, c in json.load(open(os.path.join(os.path.dirname(__file__), "fbi_priority.json")))["cities"]}
+        pj = json.load(open(os.path.join(os.path.dirname(__file__), "fbi_priority.json")))
+        prio = {(st, norm(c)) for st, c in pj["cities"]}; prio_oris = set(pj.get("oris", []))
     except Exception:
-        prio = set()
+        prio, prio_oris = set(), set()
     def is_prio(a):
+        if a["ori"] in prio_oris:
+            return True
         base = norm(AGENCY_SUFFIX.sub("", a["agency_name"].lower().replace("'", "")))
         return (a.get("agency_type_name") or "") == "City" and (a["state_abbr"], base) in prio
     queue.sort(key=lambda a: (checked.get(a["ori"], "") != "" or not is_prio(a), checked.get(a["ori"], "")))
