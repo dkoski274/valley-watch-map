@@ -8,6 +8,8 @@
 //                                     returned as JSON (location, offense, link to official record)
 //   /gp/GROUP                       CelesTrak satellite orbit data (TLE) for one of a fixed list of groups,
 //                                     cached 2 hours as CelesTrak asks; only used if the map can't reach CelesTrak itself
+//   /classfd                        Mike McCants' hobbyist-estimated orbits for classified satellites (classfd.zip),
+//                                     unzipped and returned as plain TLE text, cached 3 hours
 
 const SOURCES = (lat, lon, nm) => [
   `https://api.adsb.lol/v2/point/${lat}/${lon}/${nm}`,
@@ -106,6 +108,37 @@ async function gp(group) {
   return new Response(await r.text(), { headers: { ...CORS, 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=7200' } });
 }
 
+// classfd.zip holds one deflated file. Read the zip's central directory, then inflate the .tle entry.
+async function unzipFirst(buf, want = /\.tle$/i) {
+  const v = new DataView(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a zip');
+  let p = v.getUint32(eocd + 16, true);
+  const n = v.getUint16(eocd + 10, true);
+  for (let k = 0; k < n; k++) {
+    if (v.getUint32(p, true) !== 0x02014b50) break;
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), el = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nl));
+    p += 46 + nl + el + cl;
+    if (!want.test(name)) continue;
+    const start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+    const data = new Uint8Array(buf, start, size);
+    if (method === 0) return new TextDecoder().decode(data);
+    if (method !== 8) throw new Error('unsupported zip compression');
+    const out = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return await new Response(out).text();
+  }
+  throw new Error('no .tle file in zip');
+}
+async function classfd() {
+  const r = await fetch('https://mmccants.org/tles/classfd.zip', { headers: { 'User-Agent': 'valley-watch-map-relay' }, cf: { cacheTtl: 10800, cacheEverything: true } });
+  if (!r.ok) return json({ error: 'mmccants.org returned ' + r.status }, 502);
+  const text = await unzipFirst(await r.arrayBuffer());
+  return new Response(text, { headers: { ...CORS, 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=10800' } });
+}
+
 export default {
   async fetch(request) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -119,6 +152,9 @@ export default {
     if (g && GP_GROUPS.includes(g[1])) {
       try { return await gp(g[1]); } catch (e) { return json({ error: 'orbit data lookup failed' }, 502); }
     }
-    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad= or /gp/GROUP' }, 404);
+    if (url.pathname === '/classfd') {
+      try { return await classfd(); } catch (e) { return json({ error: 'classified orbit lookup failed: ' + e.message }, 502); }
+    }
+    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad=, /gp/GROUP or /classfd' }, 404);
   },
 };

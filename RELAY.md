@@ -1,8 +1,8 @@
 # Relay setup (about 5 minutes, free)
 
-The relay powers two layers: **Aircraft** and **Registered sex offenders** (Idaho).
+The relay powers **Aircraft**, **Registered sex offenders** (Idaho), and the **Military and classified** set in the Satellites layer.
 
-**Already set up the relay before December 2026?** Update it once so the registry layer works: open your Worker in Cloudflare, click **Edit code**, replace everything with the current [`relay-worker.js`](relay-worker.js), and click **Deploy**. The address stays the same, so nothing changes in the map.
+**Already set up the relay before December 2026?** Update it once so the registry layer and military satellites work: open your Worker in Cloudflare, click **Edit code**, replace everything with the current [`relay-worker.js`](relay-worker.js), and click **Deploy**. The address stays the same, so nothing changes in the map.
 
 ## First-time setup
 
