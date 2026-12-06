@@ -10,13 +10,7 @@ jobs:
         run: |
           mkdir out && cd out
           try() { echo "== $1" >> log.txt; curl -sL -m 120 -A "Mozilla/5.0" -o body -w "%{http_code} %{size_download} %{content_type}\n" "$1" >> log.txt; head -c 1500 body >> log.txt; echo >> log.txt; }
-          try "https://public.tableau.com/profile/api/workbook/MonthlyReportedCrimeStatistics"
-          try "https://public.tableau.com/profile/api/single_workbook/MonthlyReportedCrimeStatistics"
-          try "https://public.tableau.com/views/MonthlyReportedCrimeStatistics/DownloadData.csv"
-          try "https://public.tableau.com/views/PPBOpenDataDownloads/CrimeData-2026.csv?:showVizHome=no"
-          try "https://public.tableau.com/views/PPBOpenDataDownloads/CrimeData-2025.csv?:showVizHome=no"
-          try "https://public.tableau.com/views/New_Offense_Data_2026/New_Offense_Data_2026.csv"
-          try "https://public.tableau.com/profile/api/workbook/PPBOpenDataDownloads"
-          try "https://public.tableau.com/profile/api/portlandpolicebureau/workbooks?count=50&index=0"
+          curl -sL -m 300 -A "Mozilla/5.0" -o d.csv -w "%{http_code} %{size_download} %{content_type}\n" "https://public.tableau.com/views/PPBOpenDataDownloads/New_Offense_Data_2026.csv?:showVizHome=no" > log.txt
+          head -c 3000 d.csv >> log.txt; echo >> log.txt; wc -l d.csv >> log.txt; tail -3 d.csv >> log.txt; rm d.csv
           git init -q -b pdx-tmp && git add . && git -c user.name=bot -c user.email=bot@x commit -qm probe
           git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" pdx-tmp
