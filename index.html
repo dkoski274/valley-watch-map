@@ -471,7 +471,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -682,6 +682,22 @@ const CRIME_SOURCES = [
       }
       return out;
     } },
+  { id:'portland', name:'Portland', box:[[45.42,-122.84],[45.66,-122.46]],
+    async load(days){
+      // PPB's yearly offense CSVs, refreshed monthly and repackaged daily by scripts/portland_crime.py
+      const r = await fetch('data/portland.json?' + Math.floor(Date.now() / 36e5));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(), since = sinceDate(days).replace(/-/g, ''), CAT = {Person:'Person', Property:'Property', Society:'Society'};
+      const types = j.types.map(t => t.split('|'));
+      const when = s => s.length >= 12 ? Date.parse(`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(8,10)}:${s.slice(10,12)}`) : Date.parse(`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T12:00`);
+      const out = [];
+      for (const [lat, lng, ti, rep, occ, ai, hi] of j.rows) {
+        if (rep < since) continue;
+        const [against, cat, type] = types[ti] || [];
+        out.push({lat, lng, city:'Portland', type:CAT[against] || 'Other', group:type || cat, desc:cat && cat !== type ? cat : '', addr:j.addrs[ai], when:when(occ), sev:'', area:j.hoods[hi] || ''});
+      }
+      return out;
+    } },
   { id:'monroe', name:'Monroe', box:[[47.80,-122.10],[47.92,-121.85]],
     async load(days){
       const r = await fetch('data/monroe.json?' + Math.floor(Date.now() / 36e5));
@@ -790,7 +806,7 @@ function drawHot(rows){
     const street = Object.entries(b.st).sort((x,y) => y[1] - x[1])[0]?.[0] || '';
     const label = b.area ? `${b.city} ${b.area}${street ? ' · near ' + street : ''}` : `${b.city} · ${street || 'area'}`;
     return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>${esc(label)}</b><em>${b.n}</em></button>`;
-  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Monroe, Kansas City or Memphis (Little Rock shows by district).</p>';
+  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Monroe, Portland, Kansas City or Memphis (Little Rock shows by district).</p>';
 }
 $('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 15); });
 $('crimeDays').onchange = () => loadCrime(false);
