@@ -1355,9 +1355,9 @@ async function waCityLink(c){
   const st = $('st-sor'), info = SOR_LINKS[region];
   st.textContent = '';
   const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
-  if (!info) { st.append('Pins are Idaho only · ', link('https://www.nsopw.gov/', 'National registry search (all states)')); return; }
-  if (info.city && city) st.append(`${region}: `, link(info.city(city), `Open the official list for ${city}`), ' (pins are Idaho only)');
-  else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho only');
+  if (!info) { st.append('Pins are Idaho and Montana only · ', link('https://www.nsopw.gov/', 'National registry search (all states)')); return; }
+  if (info.city && city) st.append(`${region}: `, link(info.city(city), `Open the official list for ${city}`), ' (pins are Idaho and Montana only)');
+  else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho and Montana only');
   waLastCity = city;
 }
 const sorIcon = (n, kind) => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
