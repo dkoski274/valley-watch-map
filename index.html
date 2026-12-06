@@ -839,7 +839,7 @@ map.on('zoomend moveend', () => { if (map.getZoom() >= PIN_ZOOM || map.hasLayer(
    LRPD publishes no incident data, only a weekly PDF of year-to-date Part I counts per patrol district
    (scripts/lr_crime.py turns it into data/littlerock.json). Districts are shaded by those counts. */
 const LR_BOX = L.latLngBounds([[34.60, -92.56], [34.86, -92.14]]);
-map.createPane('lrd'); map.getPane('lrd').style.zIndex = 312;
+map.createPane('lrd'); map.getPane('lrd').style.zIndex = 405;   // above the heat canvas (overlay pane, 400), which would otherwise swallow taps
 const lrRender = L.svg({pane:'lrd'});
 let lrGeo = null, lrData = null, lrLayer = null, lrBusy = false, lrFail = false;
 const LR_ROWS = [['hom','Homicide'],['rape','Rape'],['rob','Robbery'],['agg','Aggravated assault'],['violent','Violent crime',1],['burg','Burglary'],['larc','Larceny/theft'],['mvt','Vehicle theft'],['property','Property crime',1],['total','Total',1]];
