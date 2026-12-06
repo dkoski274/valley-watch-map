@@ -2914,7 +2914,7 @@ $('importFile').onchange = async e => {
       for (const f of gj.features || []) if (f.geometry?.type === 'Point') { pins.push({id:Math.random().toString(36).slice(2), lng:+f.geometry.coordinates[0], lat:+f.geometry.coordinates[1], name:String(f.properties?.name||'Pin'), note:String(f.properties?.note||''), color:colorOf(f.properties?.color), ...(f.properties?.letter ? {letter:String(f.properties.letter).slice(0, 2)} : {}), ...(f.properties?.locked ? {locked:true} : {}), folder:String(f.properties?.folder || fileFolder)}); added++; }
     }
     if (folderHidden(fileFolder)) setFolder(fileFolder, 'hidden', false);
-    savePins(); toast(added ? `${added.toLocaleString()} pins imported into “${fileFolder}”` : 'No pins with coordinates found in that file');
+    savePins(); toast(added ? `${added.toLocaleString()} pin${added === 1 ? '' : 's'} imported into “${fileFolder}”` : 'No pins with coordinates found in that file');
   } catch(err) { toast('Couldn’t read that file: use a GeoJSON of points or a CSV with latitude and longitude columns'); }
   e.target.value = '';
 };
