@@ -473,7 +473,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       </div>
     </details>
 
-    <h2>My spreadsheet</h2>
+    <h2 style="display:flex;align-items:center;justify-content:space-between;gap:10px">My spreadsheet <label class="sw" title="Show spreadsheet pins on the map"><input type="checkbox" id="t-sheet" checked aria-label="Show spreadsheet pins on the map"><span></span></label></h2>
     <form class="row" id="sheetForm">
       <input type="text" id="sheetUrl" placeholder="Published CSV link" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1">
       <button type="submit">Load</button>
@@ -2972,7 +2972,14 @@ map.on('moveend', () => { clearTimeout(parMoveT); parMoveT = setTimeout(loadParc
 if (store.get('on-par', false)) { $('t-par').checked = true; $('sub-par').hidden = false; parLayer.addTo(map); loadParcels(); }
 
 /* ---------- my spreadsheet (CSV from a published link or a local file) ---------- */
-const sheetLayer = L.layerGroup().addTo(map);
+const sheetLayer = L.layerGroup();
+$('t-sheet').checked = store.get('on-sheet', true);
+if ($('t-sheet').checked) sheetLayer.addTo(map);
+$('t-sheet').addEventListener('change', () => {
+  const on = $('t-sheet').checked; store.set('on-sheet', on);
+  if (on) { sheetLayer.addTo(map); const ms = []; sheetLayer.eachLayer(m => ms.push(m.getLatLng())); if (ms.length && !map.getBounds().intersects(L.latLngBounds(ms))) map.fitBounds(ms, {maxZoom:12, padding:[30, 30]}); }
+  else map.removeLayer(sheetLayer);
+});
 const SHEET_COLORS = ['#f76707', '#e03131', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f59f00', '#0b7285'];
 const sheetIcon = (col, rough) => L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11], popupAnchor:[0,-12], html:`<div class="sheetpin${rough ? ' rough' : ''}" style="background:${col}"><span>!</span></div>`});
 const geoCache = new Map();   // place text -> [lat, lng] or null, for this session only
@@ -3060,7 +3067,8 @@ async function plotSheet(text, label){
     bounds.push(ll); placed++;
   }
   $('st-sheet').textContent = `${placed} of ${rows.length} rows on the map from ${label}` + (recentOnly ? ` · ${old} older than 48 h hidden` + (undated ? ` · ${undated} with no readable date hidden` : '') : (dateC ? '' : ' · no date column, showing all')) + (missed ? ` · ${missed} had no findable location` : '') + ` · ${hhmm(new Date())}`;
-  if (bounds.length && !sheetLayer._fitted) { map.fitBounds(bounds, {maxZoom:12, padding:[30, 30]}); sheetLayer._fitted = true; }
+  if (!$('t-sheet').checked) $('st-sheet').textContent += ' · hidden (switch on to show)';
+  if (bounds.length && !sheetLayer._fitted && $('t-sheet').checked) { map.fitBounds(bounds, {maxZoom:12, padding:[30, 30]}); sheetLayer._fitted = true; }
 }
 async function loadSheetUrl(){
   const u = store.get('sheetUrl', '');
