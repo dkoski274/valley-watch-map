@@ -348,6 +348,15 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <div class="cenkey" id="rivKey"></div>
         <p class="note">River and stream gauges from NOAA's National Water Prediction Service, colored by flood stage now; tap one for its height, flow, forecast and chart. Flood zones are FEMA's official flood maps, labeled by zone: A, AE, AH and AO are the 100-year floodplain (a 1% chance of flooding each year, where flood insurance is usually required); the tan shaded X areas are the 500-year floodplain (0.2% a year).</p>
       </div>
+      <div class="layer">
+        <span class="dot" style="background:#2fd27a"></span>
+        <span class="lname">Aurora forecast<span class="status" id="st-aur">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-aur"><span></span></label>
+      </div>
+      <div class="sub" id="sub-aur" hidden>
+        <div class="cenkey" id="aurKey"></div>
+        <p class="note">NOAA Space Weather Prediction Center's 30-minute aurora forecast (OVATION model), checked every 10 minutes: the chance of aurora overhead in each spot. From Idaho, aurora is usually seen low on the northern horizon when the band reaches southern Canada, and only on dark, clear nights away from city lights. Kp is the planetary geomagnetic index: 5 or more is a storm.</p>
+      </div>
     </details>
 
     <details class="lgroup" id="grp-traffic">
@@ -428,15 +437,6 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <div class="sub" id="sub-lch" hidden>
         <div id="lchList" class="lchlist"></div>
         <p class="note">Upcoming launches worldwide from <a href="https://thespacedevs.com/llapi" target="_blank" rel="noopener">Launch Library 2</a> (The Space Devs), checked every 30 minutes. Orange triangles mark pads with a launch coming up; tap a launch below to fly to its pad. Dates slip often, so the countdown is only as good as the latest update.</p>
-      </div>
-      <div class="layer">
-        <span class="dot" style="background:#2fd27a"></span>
-        <span class="lname">Aurora forecast<span class="status" id="st-aur">Off</span></span>
-        <label class="sw"><input type="checkbox" id="t-aur"><span></span></label>
-      </div>
-      <div class="sub" id="sub-aur" hidden>
-        <div class="cenkey" id="aurKey"></div>
-        <p class="note">NOAA Space Weather Prediction Center's 30-minute aurora forecast (OVATION model), checked every 10 minutes: the chance of aurora overhead in each spot. From Idaho, aurora is usually seen low on the northern horizon when the band reaches southern Canada, and only on dark, clear nights away from city lights. Kp is the planetary geomagnetic index: 5 or more is a storm.</p>
       </div>
       <div class="layer">
         <span class="dot" style="background:#e8590c"></span>
