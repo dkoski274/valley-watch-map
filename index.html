@@ -2790,6 +2790,8 @@ $('sheetClear').onclick = () => { stop('sheet'); store.set('sheetUrl', ''); $('s
 /* ---------- pins ---------- */
 const COLORS = {Purple:'#7c3aed', Red:'#e11d48', Green:'#16a34a', Orange:'#ea580c', Blue:'#2563eb', Black:'#111418'};
 let pins = store.get('pins', []);
+// save without each pin's live map marker (it can't be stored)
+const persistPins = () => store.set('pins', pins.map(({_m, ...p}) => p));
 const pinLayer = L.layerGroup().addTo(map);
 const pinIcon = (col, letter) => letter
   ? L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13], popupAnchor:[0,-12],
@@ -2798,8 +2800,8 @@ const pinIcon = (col, letter) => letter
       html:`<svg width="26" height="34" viewBox="0 0 26 34"><path d="M13 33C13 33 2 20 2 12.5a11 11 0 0 1 22 0C24 20 13 33 13 33z" fill="${col}" stroke="#fff" stroke-width="2"/><circle cx="13" cy="12.5" r="4" fill="#fff"/></svg>`});
 // Costco pins (imported earlier, named "Costco ...") get a red C badge
 // and are locked so a stray touch can't drag them (unlock from the pin's popup)
-{ let changed = false; for (const p of pins) if (/^Costco\b/.test(p.name || '')) { if (!p.letter) { p.letter = 'C'; p.color = COLORS.Red; changed = true; } if (p.locked === undefined) { p.locked = true; changed = true; } } if (changed) store.set('pins', pins); }
-function savePins(){ store.set('pins', pins); drawPins(); }
+{ let changed = false; for (const p of pins) if (/^Costco\b/.test(p.name || '')) { if (!p.letter) { p.letter = 'C'; p.color = COLORS.Red; changed = true; } if (p.locked === undefined) { p.locked = true; changed = true; } } if (changed) persistPins(); }
+function savePins(){ persistPins(); drawPins(); }
 function pinForm(p){
   return `<div class="pp"><form data-id="${p.id}"><input type="text" name="name" value="${esc(p.name)}" placeholder="Name" aria-label="Pin name"><input type="text" name="note" value="${esc(p.note||'')}" placeholder="Note" aria-label="Note"><select name="color" aria-label="Color">${Object.entries(COLORS).map(([k,v])=>`<option value="${v}"${v===p.color?' selected':''}>${k}</option>`).join('')}</select><label class="row"><input type="checkbox" name="locked"${p.locked ? ' checked' : ''}> Lock position (can't be dragged)</label><div class="row"><button class="primary">Save</button><button type="button" data-del="${p.id}">Delete</button></div></form></div>`;
 }
@@ -2807,7 +2809,7 @@ function drawPins(){
   pinLayer.clearLayers();
   for (const p of pins) {
     const m = L.marker([p.lat, p.lng], {icon:pinIcon(p.color, p.letter), draggable:!p.locked}).bindPopup(pinForm(p)).addTo(pinLayer);
-    m.on('dragend', () => { const ll = m.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; store.set('pins', pins); });
+    m.on('dragend', () => { const ll = m.getLatLng(); p.lat = ll.lat; p.lng = ll.lng; persistPins(); });
     p._m = m;
   }
   $('pins').innerHTML = pins.length ? pins.map(p => `<div><span class="dot" style="background:${esc(p.color)}"></span><span data-go="${p.id}">${esc(p.name || 'Untitled pin')}${p.locked ? ' 🔒' : ''}</span><button data-del="${p.id}">Delete</button></div>`).join('')
