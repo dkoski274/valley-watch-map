@@ -733,6 +733,7 @@ function drawCrime(){
   const type = $('crimeType').value;
   const rows = type ? crimeRows.filter(r => r.type === type) : crimeRows;
   crimeHeat._latlngs = rows.map(r => [r.lat, r.lng, r.type === 'Person' ? 1 : .6]);
+  tuneHeat();
   if (crimeHeat._map) crimeHeat.redraw();  // leaflet.heat crashes if redrawn while off the map
   const g = new Map();
   for (const r of rows) { const k = r.lat.toFixed(5) + ',' + r.lng.toFixed(5); (g.get(k) || g.set(k, []).get(k)).push(r); }
@@ -753,6 +754,20 @@ function drawCrime(){
   if (busy && !msg) msg = 'Loading…';
   $('st-crime').textContent = msg || 'Loading…';
 }
+// Dense cities (Memphis, Kansas City) would paint solid red at a fixed scale, so the top of the color
+// scale follows the busiest spots in view: roughly the 98th percentile of the heat grid's cells.
+function tuneHeat(){
+  const pts = crimeHeat._latlngs || [], b = map.getBounds().pad(0.1), z = map.getZoom(), cell = crimeHeat.options.radius / 2;
+  const k = 1 / Math.pow(2, Math.max(0, Math.min(12, crimeHeat.options.maxZoom - z))), grid = new Map();
+  for (const p of pts) {
+    if (!b.contains(p)) continue;
+    const q = map.latLngToContainerPoint(p), key = Math.floor(q.x / cell) + ',' + Math.floor(q.y / cell);
+    grid.set(key, (grid.get(key) || 0) + p[2]);
+  }
+  const v = [...grid.values()].sort((a, c) => a - c);
+  crimeHeat.options.max = v.length ? Math.max(1, v[Math.floor(v.length * .98)] * k) : 1;
+}
+map.on('zoomend', () => { if (crimeHeat._map) { tuneHeat(); crimeHeat.redraw(); } });
 function drawHot(rows){
   const v = map.getBounds();
   const by = {};
@@ -775,7 +790,7 @@ $('hot').addEventListener('click', e => { const b = e.target.closest('button'); 
 $('crimeDays').onchange = () => loadCrime(false);
 $('crimeType').onchange = drawCrime;
 let crimeMoveT;
-map.on('moveend', () => { clearTimeout(crimeMoveT); crimeMoveT = setTimeout(() => { if (!$('t-crime').checked) return; const days = +$('crimeDays').value; if (sourcesInView().some(s => !(crimeData[s.id] && crimeData[s.id].days === days))) loadCrime(false); else drawHot($('crimeType').value ? crimeRows.filter(r => r.type === $('crimeType').value) : crimeRows); }, 500); });
+map.on('moveend', () => { clearTimeout(crimeMoveT); crimeMoveT = setTimeout(() => { if (!$('t-crime').checked) return; const days = +$('crimeDays').value; if (sourcesInView().some(s => !(crimeData[s.id] && crimeData[s.id].days === days))) loadCrime(false); else { drawHot($('crimeType').value ? crimeRows.filter(r => r.type === $('crimeType').value) : crimeRows); if (crimeHeat._map) { tuneHeat(); crimeHeat.redraw(); } } }, 500); });
 const PIN_ZOOM = 15;
 const TYPE_COLOR = {Person:'#a3002e', Property:'#ff3d71', Society:'#d97706', Other:'#6b7280'};
 const RANK = {Person:3, Property:2, Society:1};
