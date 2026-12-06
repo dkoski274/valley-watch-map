@@ -766,6 +766,8 @@ function tuneHeat(){
   }
   const v = [...grid.values()].sort((a, c) => a - c);
   crimeHeat.options.max = v.length ? Math.max(1, v[Math.floor(v.length * .98)] * k) : 1;
+  // every filled cell is drawn at least this opaque, so where nearly every cell has reports the floor must drop or the whole city turns one color
+  crimeHeat.options.minOpacity = Math.max(.02, Math.min(.35, .35 * 1200 / Math.max(1, v.length)));
 }
 map.on('zoomend', () => { if (crimeHeat._map) { tuneHeat(); crimeHeat.redraw(); } });
 function drawHot(rows){
