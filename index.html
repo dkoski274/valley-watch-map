@@ -635,8 +635,8 @@ const SHAPE_PTS = {
   shield:[[0,-1.15],[1,-.75],[1,.05],[.65,.75],[0,1.2],[-.65,.75],[-1,.05],[-1,-.75]],
   burst:Array.from({length:16}, (_, i) => { const a = i * Math.PI / 8 - Math.PI / 2, r = i % 2 ? .55 : 1.25; return [Math.cos(a) * r, Math.sin(a) * r]; }),
   pill:[[-1.35,-.55],[1.35,-.55],[1.6,0],[1.35,.55],[-1.35,.55],[-1.6,0]],
-  plus:[[-.3,-1.45],[.3,-1.45],[.3,-.3],[1.45,-.3],[1.45,.3],[.3,.3],[.3,1.45],[-.3,1.45],[-.3,.3],[-1.45,.3],[-1.45,-.3],[-.3,-.3]],
-  cross:[[-1.05,-1.35],[0,-.3],[1.05,-1.35],[1.35,-1.05],[.3,0],[1.35,1.05],[1.05,1.35],[0,.3],[-1.05,1.35],[-1.35,1.05],[-.3,0],[-1.35,-1.05]],
+  plus:[[-.42,-1.45],[.42,-1.45],[.42,-.42],[1.45,-.42],[1.45,.42],[.42,.42],[.42,1.45],[-.42,1.45],[-.42,.42],[-1.45,.42],[-1.45,-.42],[-.42,-.42]],
+  cross:[[-.85,-1.35],[0,-.5],[.85,-1.35],[1.35,-.85],[.5,0],[1.35,.85],[.85,1.35],[0,.5],[-.85,1.35],[-1.35,.85],[-.5,0],[-1.35,-.85]],
 };
 const SAT_PARTS = [[[-.55,-.55],[.55,-.55],[.55,.55],[-.55,.55]], [[-2.1,-.32],[-.8,-.32],[-.8,.32],[-2.1,.32]], [[.8,-.32],[2.1,-.32],[2.1,.32],[.8,.32]]];
 const ShapeMarker = L.CircleMarker.extend({
@@ -2619,7 +2619,7 @@ map.on('moveend', () => { if (!$('t-inf').checked) return; clearTimeout(infT); i
 /* ---------- armed conflict (UCDP georeferenced events, refreshed daily by scripts/ucdp.py) ---------- */
 const ucdpLayer = L.layerGroup(), ucdpCanvas = L.canvas({padding:0.3, pane:'dots'});
 // each kind gets its own shape and a contrasting color/outline, so they read apart even where colors are hard to tell
-const UCDP_STY = {1:{shape:'cross', fill:'#e03131', line:'#fff'}, 2:{shape:'plus', fill:'#ffd43b', line:'#495057'}, 3:{shape:'cross', fill:'#212529', line:'#fff'}};
+const UCDP_STY = {1:{shape:'cross', fill:'#f03e3e', line:'#5c0a0a'}, 2:{shape:'plus', fill:'#ffd43b', line:'#495057'}, 3:{shape:'cross', fill:'#212529', line:'#fff'}};
 const UCDP_COL = {1:'#e03131', 2:'#ffd43b', 3:'#212529'}, UCDP_TYPE = {1:'State-based fighting', 2:'Fighting between armed groups', 3:'Violence against civilians'};
 let ucdpData = null, ucdpAt = 0;
 function ucdpPopup(e){
@@ -2638,7 +2638,7 @@ function drawUcdp(){
   let deaths = 0;
   for (const e of ev) {
     deaths += +e.best || 0;
-    shapeMarker([e.lat, e.lng], {shape:(UCDP_STY[e.t] || UCDP_STY[1]).shape, renderer:ucdpCanvas, pane:'dots', radius:Math.min(11, 3 + Math.sqrt(+e.best || 1) * .9), color:(UCDP_STY[e.t] || UCDP_STY[1]).line, weight:1.3, fillColor:(UCDP_STY[e.t] || UCDP_STY[1]).fill, fillOpacity:.95})
+    shapeMarker([e.lat, e.lng], {shape:(UCDP_STY[e.t] || UCDP_STY[1]).shape, renderer:ucdpCanvas, pane:'dots', radius:Math.min(11, 3 + Math.sqrt(+e.best || 1) * .9), color:(UCDP_STY[e.t] || UCDP_STY[1]).line, weight:1, fillColor:(UCDP_STY[e.t] || UCDP_STY[1]).fill, fillOpacity:.95})
       .bindTooltip(`${UCDP_TYPE[e.t] || ''} · ${e.best} killed · ${e.d1}`, {direction:'top'})
       .bindPopup(() => ucdpPopup(e), {maxWidth:320}).addTo(ucdpLayer);
   }
