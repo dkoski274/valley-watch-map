@@ -374,7 +374,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <label class="row"><input type="checkbox" id="inf-pipes"> Oil &amp; gas pipelines</label>
         <label class="row"><input type="checkbox" id="inf-hosp"> Hospitals</label>
         <div class="cenkey" id="infKey"></div>
-        <p class="note">US only. Power plants (1 MW and up) and pipelines from the Energy Information Administration; transmission lines from the federal HIFLD data (zoom in; 230 kV and up until you're close); dams from the Army Corps of Engineers' National Inventory of Dams, where the hazard rating is what failure would cause downstream, not the dam's condition (zoom in for all dams; zoomed out only high-hazard dams show); wastewater plants from EPA's permit records; hospitals from HIFLD (2018). Drinking-water treatment plants and substations aren't published nationally, for security reasons. Tap anything for details.</p>
+        <p class="note">Power plants and dams are worldwide; the rest is US only. Outside the US, power plants are from Global Energy Monitor (August 2026; operating and under construction, hollow dots are being built) and dams from Global Dam Watch. In the US: power plants (1 MW and up) and pipelines from the Energy Information Administration; transmission lines from the federal HIFLD data (zoom in; 230 kV and up until you're close); dams from the Army Corps of Engineers' National Inventory of Dams, where the hazard rating is what failure would cause downstream, not the dam's condition (zoom in for all dams; zoomed out only high-hazard dams show); wastewater plants from EPA's permit records; hospitals from HIFLD (2018). Drinking-water treatment plants and substations aren't published nationally, for security reasons. Tap anything for details.</p>
       </div>
     </details>
 
@@ -2445,16 +2445,34 @@ const INF = {
       return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.NAME), {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME))}</b><span class="note">Hospital</span>` + infRows([['Type', infTitle(p.TYPE)], ['Beds', +p.BEDS > 0 ? p.BEDS : ''], ['Trauma level', p.TRAUMA && p.TRAUMA !== 'NOT AVAILABLE' ? p.TRAUMA : ''], ['Helipad', p.HELIPAD === 'Y' ? 'Yes' : ''], ['Owner', infTitle(p.OWNER)], ['Address', [infTitle(p.ADDRESS), infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')], ['Phone', p.TELEPHONE !== 'NOT AVAILABLE' ? p.TELEPHONE : '']]) + `<span class="note">Source: HIFLD, 2018. Check the hospital's own site for current services.</span></div>`, {maxWidth:300}); } },
 };
+const GEM_COL = {coal:'#495057', 'oil/gas':'#f08c00', nuclear:'#e03131', hydropower:'#1c7ed6', wind:'#20c997', 'utility-scale solar':'#fab005', bioenergy:'#5c940d', geothermal:'#d9480f'};
+const INF_WORLD = {
+  power: {url:'https://services7.arcgis.com/xuAg12SDp2ow0Fb8/arcgis/rest/services/GEM_Integrated_Power_Aug2026/FeatureServer/0', minZoom:4,
+    where: z => `iso_a3 <> 'USA' AND status_primary IN ('operating','construction') AND mw_total_all_status >= ${z < 6 ? 500 : z < 8 ? 100 : z < 10 ? 10 : 1}`,
+    fields:'plant_name,country_area,subnational_unit,city,type_primary,technology,fuel_detail,mw_operating,mw_construction,status_primary,owners,operators,year_first_online,gem_wiki_url',
+    draw: (f, ll) => { const p = f.properties, mw = +p.mw_operating || +p.mw_construction || 0, col = GEM_COL[p.type_primary] || INF_SRC.Other, building = p.status_primary === 'construction';
+      return L.circleMarker(ll, {renderer:infRender, pane:'infra', radius:Math.max(4, Math.min(14, 3 + Math.sqrt(mw) / 4)), color:building ? col : '#fff', weight:building ? 2 : 1, fillColor:building ? '#fff' : col, fillOpacity:.9})
+        .bindTooltip(`${p.plant_name} · ${infNum(mw, 'MW')}${building ? ' (being built)' : ''}`, {direction:'top'})
+        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(p.plant_name)}</b><span class="note">Power plant · ${esc(p.country_area || '')}</span>` + infRows([['Type', p.type_primary ? p.type_primary[0].toUpperCase() + p.type_primary.slice(1) : ''], ['Technology', p.technology], ['Fuel', p.fuel_detail], ['Operating', infNum(p.mw_operating, 'MW')], ['Under construction', +p.mw_construction > 0 ? infNum(p.mw_construction, 'MW') : ''], ['First online', p.year_first_online], ['Owner', p.owners], ['Operator', p.operators], ['Location', [p.city, p.subnational_unit].filter(Boolean).join(', ')]]) + (/^https:\/\//.test(p.gem_wiki_url || '') ? `<a href="${esc(p.gem_wiki_url)}" target="_blank" rel="noopener">Global Energy Monitor profile</a>` : '<span class="note">Source: Global Energy Monitor</span>') + `</div>`, {maxWidth:300}); } },
+  dams: {url:'https://services8.arcgis.com/oTalEaSXAuyNT7xf/arcgis/rest/services/GDW_v1_epsilon_gdb/FeatureServer/0', minZoom:5,
+    where: z => `COUNTRY <> 'United States'` + (z < 7 ? ' AND DAM_HGT_M >= 60' : z < 9 ? ' AND DAM_HGT_M >= 15' : ''),
+    fields:'DAM_NAME,RES_NAME,RIVER,COUNTRY,ADMIN_UNIT,NEAR_CITY,YEAR_DAM,DAM_HGT_M,DAM_LEN_M,CAP_MCM,AREA_SKM,POWER_MW,MAIN_USE,DAM_TYPE',
+    draw: (f, ll) => { const p = f.properties, big = +p.DAM_HGT_M >= 60, col = big ? '#e03131' : '#f08c00';
+      const icon = L.divIcon({className:'', iconSize:[14, 14], iconAnchor:[7, 7], html:`<svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1 13 13H1Z" fill="${col}" stroke="#fff" stroke-width="1.2"/></svg>`});
+      const name = p.DAM_NAME || p.RES_NAME || 'Dam';
+      return L.marker(ll, {icon, pane:'infra'}).bindTooltip(`${name}${p.DAM_HGT_M ? ' · ' + infNum(p.DAM_HGT_M, 'm') + ' high' : ''}`, {direction:'top'})
+        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(name)}</b><span class="note">Dam · ${esc(p.COUNTRY || '')}</span>` + infRows([['Reservoir', p.RES_NAME], ['River', p.RIVER], ['Height', infNum(p.DAM_HGT_M, 'm')], ['Length', infNum(p.DAM_LEN_M, 'm')], ['Storage', +p.CAP_MCM > 0 ? infNum(p.CAP_MCM, 'million m³') : ''], ['Reservoir area', +p.AREA_SKM > 0 ? (+p.AREA_SKM).toFixed(1) + ' km²' : ''], ['Hydropower', +p.POWER_MW > 0 ? infNum(p.POWER_MW, 'MW') : ''], ['Main use', p.MAIN_USE], ['Built', +p.YEAR_DAM > 0 ? p.YEAR_DAM : ''], ['Near', [p.NEAR_CITY, p.ADMIN_UNIT].filter(Boolean).join(', ')]]) + `<span class="note">Source: Global Dam Watch. Outside the US there's no public hazard or condition rating, so red marks dams 60 m and taller.</span></div>`, {maxWidth:300}); } },
+};
 let infSeq = 0, infT = null;
 async function loadInf(){
   if (!$('t-inf').checked) return;
-  const my = ++infSeq, z = map.getZoom(), box = viewBox(0.15), US = L.latLngBounds([[17, -180], [72, -64]]);
-  if (!map.getBounds().intersects(US)) { infLayer.clearLayers(); $('st-inf').textContent = 'US only'; return; }
+  const my = ++infSeq, z = map.getZoom(), box = viewBox(0.15), inUS = map.getBounds().intersects(L.latLngBounds([[17, -180], [72, -64]]));
   $('st-inf').textContent = 'Loading…';
   const parts = [], next = L.layerGroup();
   await Promise.all(Object.entries(INF).map(async ([k, c]) => {
     if (!$('inf-' + k).checked) return;
-    const subs = c.multi || [c];
+    const subs = (inUS ? (c.multi || [c]) : []).concat(INF_WORLD[k] ? [INF_WORLD[k]] : []);
+    if (!subs.length) { parts.push(`${c.label}: US only`); return; }
     let n = 0, capped = false, zoomIn = false;
     await Promise.all(subs.map(async m => {
       if (z < m.minZoom) { zoomIn = true; return; }
@@ -2464,7 +2482,7 @@ async function loadInf(){
         for (const f of feats) {
           if (!f.geometry) continue;
           const g = f.geometry, ll = g.type === 'Point' ? [g.coordinates[1], g.coordinates[0]] : null;
-          c.draw(f, ll, m).addTo(next); n++;
+          (m.draw || c.draw)(f, ll, m).addTo(next); n++;
         }
       } catch(e) {}
     }));
