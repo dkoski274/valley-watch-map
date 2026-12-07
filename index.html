@@ -384,8 +384,9 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <label class="row"><input type="checkbox" id="inf-ww" checked> Wastewater treatment</label>
         <label class="row"><input type="checkbox" id="inf-pipes"> Oil &amp; gas pipelines</label>
         <label class="row"><input type="checkbox" id="inf-hosp"> Hospitals</label>
+        <label class="row"><input type="checkbox" id="inf-dc" checked> Data centers</label>
         <div class="cenkey" id="infKey"></div>
-        <p class="note">Power plants and dams are worldwide; the rest is US only. Outside the US, power plants are from Global Energy Monitor (August 2026; operating and under construction, hollow dots are being built) and dams from Global Dam Watch. In the US: power plants (1 MW and up) and pipelines from the Energy Information Administration; transmission lines from the federal HIFLD data (zoom in; 230 kV and up until you're close); dams from the Army Corps of Engineers' National Inventory of Dams, where the hazard rating is what failure would cause downstream, not the dam's condition (zoom in for all dams; zoomed out only high-hazard dams show); wastewater plants from EPA's permit records; hospitals from HIFLD (2018). Drinking-water treatment plants and substations aren't published nationally, for security reasons. Tap anything for details.</p>
+        <p class="note">Power plants and dams are worldwide; the rest is US only. Outside the US, power plants are from Global Energy Monitor (August 2026; operating and under construction, hollow dots are being built) and dams from Global Dam Watch. In the US: power plants (1 MW and up) and pipelines from the Energy Information Administration; transmission lines from the federal HIFLD data (zoom in; 230 kV and up until you're close); dams from the Army Corps of Engineers' National Inventory of Dams, where the hazard rating is what failure would cause downstream, not the dam's condition (zoom in for all dams; zoomed out only high-hazard dams show); wastewater plants from EPA's permit records; hospitals from HIFLD (2018). Data centers are worldwide, from OpenStreetMap (community-mapped, so coverage is uneven and some sites are missing; zoom in to region level). Drinking-water treatment plants and substations aren't published nationally, for security reasons. Tap anything for details.</p>
       </div>
     </details>
 
@@ -2481,6 +2482,7 @@ const INF_GLYPH = {
   dam:'<path d="M4 5h5.2l2.3 14H4z" fill="currentColor"/><path d="M13.2 10.2c1.2-1.2 2.4 1.2 3.6 0s2.4 1.2 3.6 0M13.2 14.6c1.2-1.2 2.4 1.2 3.6 0s2.4 1.2 3.6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
   water:'<path d="M12 3.5c2.8 3.8 5.6 7 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-3.4 2.8-6.6 5.6-10.4z" fill="currentColor"/>',
   hosp:'<path d="M10 5h4v5h5v4h-5v5h-4v-5H5v-4h5z" fill="currentColor"/>',
+  dc:'<rect x="6" y="5" width="12" height="4" rx="1" fill="currentColor"/><rect x="6" y="10" width="12" height="4" rx="1" fill="currentColor"/><rect x="6" y="15" width="12" height="4" rx="1" fill="currentColor"/>',
 };
 const infBadge = (glyph, fill, size = 22, hollow = false) => L.divIcon({className:'', iconSize:[size, size], iconAnchor:[size / 2, size / 2],
   html:`<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="color:${hollow ? fill : '#fff'};filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))"><rect x="1.2" y="1.2" width="21.6" height="21.6" rx="5.5" fill="${hollow ? '#fff' : fill}" stroke="${hollow ? fill : '#fff'}" stroke-width="${hollow ? 2.4 : 1.6}"/>${INF_GLYPH[glyph]}</svg>`});
@@ -2528,6 +2530,38 @@ const INF = {
       return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.NAME), {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME))}</b><span class="note">Hospital</span>` + infRows([['Type', infTitle(p.TYPE)], ['Beds', +p.BEDS > 0 ? p.BEDS : ''], ['Trauma level', p.TRAUMA && p.TRAUMA !== 'NOT AVAILABLE' ? p.TRAUMA : ''], ['Helipad', p.HELIPAD === 'Y' ? 'Yes' : ''], ['Owner', infTitle(p.OWNER)], ['Address', [infTitle(p.ADDRESS), infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')], ['Phone', p.TELEPHONE !== 'NOT AVAILABLE' ? p.TELEPHONE : '']]) + `<span class="note">Source: HIFLD, 2018. Check the hospital's own site for current services.</span></div>`, {maxWidth:300}); } },
 };
+/* data centers: OpenStreetMap via Overpass (no official public inventory exists); cached per rounded view */
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const dcCache = new Map();
+async function dcFetch(box){
+  const [w, s, e, n] = [Math.floor(box[0] * 2) / 2, Math.floor(box[1] * 2) / 2, Math.ceil(box[2] * 2) / 2, Math.ceil(box[3] * 2) / 2], key = [w, s, e, n].join(',');
+  const hit = dcCache.get(key); if (hit && Date.now() - hit.at < 36e5) return hit.feats;
+  const q = `[out:json][timeout:40];(nwr["telecom"="data_center"](${s},${w},${n},${e});nwr["building"="data_center"](${s},${w},${n},${e}););out center tags 2000;`;
+  let err;
+  for (const u of OVERPASS) {
+    try {
+      const r = await fetchT(u + '?data=' + encodeURIComponent(q), 45000, 1);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(), seen = new Set(), feats = [];
+      for (const el of j.elements || []) {
+        const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon, t = el.tags || {};
+        if (lat == null || lon == null) continue;
+        const k = (t.name || '') + '|' + lat.toFixed(3) + ',' + lon.toFixed(3); if (seen.has(k)) continue; seen.add(k);
+        feats.push({type:'Feature', geometry:{type:'Point', coordinates:[lon, lat]}, properties:{...t, _osm:el.type + '/' + el.id}});
+      }
+      if (dcCache.size > 40) dcCache.clear();
+      dcCache.set(key, {at:Date.now(), feats}); return feats;
+    } catch(e) { err = e; }
+  }
+  throw err;
+}
+const dcLink = u => { u = String(u || '').trim(); if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
+INF.dc = {label:'data centers', world:true, minZoom:6, get: box => dcFetch(box),
+  draw: (f, ll) => { const p = f.properties, name = p.name || p.operator || 'Data center', web = dcLink(p.website || p['contact:website']);
+    const addr = [[p['addr:housenumber'], p['addr:street']].filter(Boolean).join(' '), p['addr:city'], p['addr:state']].filter(Boolean).join(', ');
+    return L.marker(ll, {icon:infBadge('dc', '#3b5bdb', 20), pane:'infra'}).bindTooltip(name + (p.operator && p.operator !== name ? ' · ' + p.operator : ''), {direction:'top'})
+      .bindPopup(() => `<div class="pp ctrypop"><b>${esc(name)}</b><span class="note">Data center</span>` + infRows([['Operator', p.operator && p.operator !== name ? p.operator : ''], ['Owner', p.owner], ['Address', addr], ['Power', p['plant:output:electricity'] || p.power_capacity || ''], ['Floors', p['building:levels']]])
+        + (web ? `<a href="${esc(web)}" target="_blank" rel="noopener">Website</a> ` : '') + `<a href="https://www.openstreetmap.org/${esc(p._osm)}" target="_blank" rel="noopener">OpenStreetMap</a><span class="note">Source: OpenStreetMap contributors. Community-mapped, so it can be incomplete or out of date.</span></div>`, {maxWidth:300}); } };
 const GEM_COL = {coal:'#495057', 'oil/gas':'#f08c00', nuclear:'#e03131', hydropower:'#1c7ed6', wind:'#20c997', 'utility-scale solar':'#fab005', bioenergy:'#5c940d', geothermal:'#d9480f'};
 const INF_WORLD = {
   power: {url:'https://services7.arcgis.com/xuAg12SDp2ow0Fb8/arcgis/rest/services/GEM_Integrated_Power_Aug2026/FeatureServer/0', minZoom:4,
@@ -2554,13 +2588,13 @@ async function loadInf(){
   const parts = [], next = L.layerGroup();
   await Promise.all(Object.entries(INF).map(async ([k, c]) => {
     if (!$('inf-' + k).checked) return;
-    const subs = (inUS ? (c.multi || [c]) : []).concat(INF_WORLD[k] ? [INF_WORLD[k]] : []);
+    const subs = c.world ? [c] : (inUS ? (c.multi || [c]) : []).concat(INF_WORLD[k] ? [INF_WORLD[k]] : []);
     if (!subs.length) { parts.push(`${c.label}: US only`); return; }
     let n = 0, capped = false, zoomIn = false;
     await Promise.all(subs.map(async m => {
       if (z < m.minZoom) { zoomIn = true; return; }
       try {
-        const feats = await agol(m.url, {...envParams(box), where:(m.where || c.where || (() => '1=1'))(z), outFields:m.fields || c.fields, resultRecordCount:2000, maxAllowableOffset:z < 10 ? 0.001 : 0.0001});
+        const feats = m.get ? await m.get(box, z) : await agol(m.url, {...envParams(box), where:(m.where || c.where || (() => '1=1'))(z), outFields:m.fields || c.fields, resultRecordCount:2000, maxAllowableOffset:z < 10 ? 0.001 : 0.0001});
         if (feats.length >= 2000) capped = true;
         for (const f of feats) {
           if (!f.geometry) continue;
@@ -2584,6 +2618,7 @@ async function loadInf(){
   row(b('dam', INF_HAZ.High) + b('dam', INF_HAZ.Significant) + b('dam', INF_HAZ.Low), 'Dam: high / significant / low hazard');
   row(b('water', '#0b7285'), 'Wastewater treatment');
   row(b('hosp', '#c92a2a'), 'Hospital');
+  row(b('dc', '#3b5bdb'), 'Data center');
   row(line('#c2255c') + line('#e8590c') + line('#f59f00'), 'Transmission: 500+ / 345 / 230 kV');
   row(line('#f08c00', 1) + line('#212529', 1), 'Gas / oil pipeline');
 }
