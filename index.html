@@ -158,6 +158,9 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .lchsoon{animation:lchpulse 1.6s ease-in-out infinite;transform-origin:50% 60%}
 @media(prefers-reduced-motion:reduce){.lchsoon{animation:none}}
 .leaflet-heatmap-layer{pointer-events:none}
+.pininfo .whno{display:inline-block;margin:4px 0 6px;padding:2px 8px;border-radius:6px;background:#e03131;color:#fff;font-weight:700;font-size:14px}
+.pininfo details.pinedit{margin-top:8px;border-top:1px solid rgba(127,127,127,.25);padding-top:6px}
+.pininfo details.pinedit>summary{cursor:pointer;font-weight:600;font-size:13px;opacity:.85}
 .riskpop details.rsec{border-top:1px solid rgba(127,127,127,.25);margin-top:6px;padding-top:4px}
 .riskpop details.rsec>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:8px;padding:4px 0}
 .riskpop details.rsec>summary::-webkit-details-marker{display:none}
@@ -3793,9 +3796,21 @@ const pinIcon = (col, letter) => letter
 // and are locked so a stray touch can't drag them (unlock from the pin's popup)
 { let changed = false; for (const p of pins) if (/^Costco\b/.test(p.name || '')) { if (!p.letter) { p.letter = 'C'; p.color = COLORS.Red; changed = true; } if (p.locked === undefined) { p.locked = true; changed = true; } if (!p.folder) { p.folder = 'Costco Warehouses'; changed = true; } } if (changed) persistPins(); }
 function savePins(){ persistPins(); drawPins(); }
-function pinForm(p){
-  return `<div class="pp"><form data-id="${p.id}"><input type="text" name="name" value="${esc(p.name)}" placeholder="Name" aria-label="Pin name"><input type="text" name="note" value="${esc(p.note||'')}" placeholder="Note" aria-label="Note"><input type="text" name="folder" value="${esc(folderOf(p))}" placeholder="Folder" aria-label="Folder" list="pinFolderList"><select name="color" aria-label="Color">${Object.entries(COLORS).map(([k,v])=>`<option value="${v}"${v===p.color?' selected':''}>${k}</option>`).join('')}</select><label class="row"><input type="checkbox" name="locked"${p.locked ? ' checked' : ''}> Lock position (can't be dragged)</label><div class="row"><button class="primary">Save</button><button type="button" data-del="${p.id}">Delete</button></div></form></div>`;
+// imported pins keep their spreadsheet columns in the note as "Column: value · Column: value"; show those as a
+// readable card (Costco warehouse number up top), with the edit form folded underneath
+function pinFacts(note){
+  const parts = String(note || '').split(' · '), rows = [];
+  for (const x of parts) { const m = x.match(/^([^:]{1,40}):\s+(.+)$/); if (!m) return null; rows.push([m[1].trim(), m[2].trim()]); }
+  return rows.length >= 2 ? rows : null;
 }
+function pinForm(p){
+  const facts = pinFacts(p.note), wh = facts && (facts.find(([k]) => /^warehouse\s*(#|no\.?|number)$/i.test(k)) || [])[1];
+  const link = v => /^https:\/\/[^\s"'<>]+$/i.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>` : esc(v);
+  const info = facts ? `<b>${esc(p.name)}</b>${wh ? `<div class="whno">Warehouse #${esc(wh)}</div>` : ''}<table>${facts.filter(([k]) => !/^warehouse\s*(#|no\.?|number)$/i.test(k)).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${link(v)}</td></tr>`).join('')}</table>` : '';
+  const form = `<form data-id="${p.id}"><input type="text" name="name" value="${esc(p.name)}" placeholder="Name" aria-label="Pin name"><input type="text" name="note" value="${esc(p.note||'')}" placeholder="Note" aria-label="Note"><input type="text" name="folder" value="${esc(folderOf(p))}" placeholder="Folder" aria-label="Folder" list="pinFolderList"><select name="color" aria-label="Color">${Object.entries(COLORS).map(([k,v])=>`<option value="${v}"${v===p.color?' selected':''}>${k}</option>`).join('')}</select><label class="row"><input type="checkbox" name="locked"${p.locked ? ' checked' : ''}> Lock position (can't be dragged)</label><div class="row"><button class="primary">Save</button><button type="button" data-del="${p.id}">Delete</button></div></form>`;
+  return facts ? `<div class="pp ctrypop pininfo">${info}<details class="pinedit"><summary>Edit pin</summary>${form}</details></div>` : `<div class="pp">${form}</div>`;
+}
+
 function drawPins(){
   pinLayer.clearLayers();
   for (const p of pins) {
