@@ -246,7 +246,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <div><h2 style="margin-top:4px">Highest-risk neighborhoods in view</h2><div class="hot" id="riskTop"></div></div>
         <p class="note">Scores each census tract (a neighborhood of about 4,000 people) in view, 0 to 100.
         <b>Crime</b>: reports inside the tract from your crime feeds over the Crime heat time window, weighted three to one toward crimes against people, per resident, ranked against the other tracts in view. Where there's no incident feed, it falls back to the FBI rate of the nearest police department against its state (shown paler: a city-wide estimate).
-        <b>Natural hazards</b>: FEMA's National Risk Index expected yearly losses from 18 hazards (floods, wildfire, earthquakes, winter storms and more), as a national percentile.
+        <b>Natural hazards</b>: FEMA's National Risk Index expected yearly losses from 18 hazards (floods, wildfire, earthquakes, winter storms and more), as a national percentile. Raised for critical infrastructure: up to 30 points for being within reach of a high-hazard dam (more for big reservoirs, dams in poor condition and dams with no emergency plan; reach is estimated from distance and reservoir size, since inundation maps aren't public), and up to 20 for hospitals, power plants or wastewater plants in the tract that sit in the 100-year floodplain or near an active fire, flood or strong quake.
         A dashed red outline means something is happening nearby now: a wildfire, a flooding river, unhealthy air or a strong earthquake.
         Demographics such as race and income are deliberately left out. Scores describe places, not the people who live there.</p>
       </div>
@@ -2965,6 +2965,82 @@ function liveFor(c, live){
   return f;
 }
 
+/* critical infrastructure in the hazard score (US):
+   1) dam failure: FEMA's index has no dam-failure hazard, so tracts within reach of a high-hazard dam get a boost,
+      larger for bigger reservoirs, dams in poor condition and dams with no emergency action plan. "Within reach" is
+      distance scaled by reservoir size, not a real inundation map (those aren't public nationally).
+   2) facilities in harm's way: hospitals, power plants and wastewater plants in the tract are checked against the
+      100-year floodplain (FEMA NFHL) and active hazards (fire perimeters, rivers in flood, strong recent quakes). */
+const DAM_COND = {Poor:1, Unsatisfactory:1, Fair:.6, Satisfactory:.35};
+const damReachKm = d => Math.max(4, Math.min(60, 4 + Math.sqrt(Math.max(+d.storage || 0, 0)) / 9));
+const floodCache = new Map();
+function floodZoneAt(ll){
+  const k = ll[0].toFixed(4) + ',' + ll[1].toFixed(4);
+  if (!floodCache.has(k)) floodCache.set(k, (async () => {
+    try {
+      const q = new URLSearchParams({geometry:`${ll[1]},${ll[0]}`, geometryType:'esriGeometryPoint', inSR:'4326', spatialRel:'esriSpatialRelIntersects', outFields:'FLD_ZONE,SFHA_TF,ZONE_SUBTY', returnGeometry:'false', f:'json'});
+      const j = await (await fetchT('https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?' + q, 15000, 1)).json();
+      const a = (j.features || []).map(f => f.attributes), in100 = a.find(x => x.SFHA_TF === 'T');
+      return in100 ? {zone:'100', code:in100.FLD_ZONE} : a.some(x => /0\.2 PCT/i.test(x.ZONE_SUBTY || '')) ? {zone:'500'} : {zone:''};
+    } catch(e) { floodCache.delete(k); return null; }
+  })());
+  return floodCache.get(k);
+}
+async function riskInfra(box){
+  const [w, s, e, n] = box, wide = [w - .6, s - .45, e + .6, n + .45], out = {dams:[], fac:[], perims:[]};
+  const pt = f => f.geometry ? [f.geometry.coordinates[1], f.geometry.coordinates[0]] : null;
+  await Promise.all([
+    agol(INF.dams.url, {where:"HAZARD_POTENTIAL = 'High'", ...envParams(wide), outFields:'NAME,RIVER_OR_STREAM,NID_STORAGE,NID_HEIGHT,CONDITION_ASSESSMENT,EAP_PREPARED,NIDID', resultRecordCount:2000})
+      .then(f => out.dams = f.filter(pt).map(x => ({ll:pt(x), name:infTitle(x.properties.NAME) || 'Dam', river:infTitle(x.properties.RIVER_OR_STREAM), storage:x.properties.NID_STORAGE, height:x.properties.NID_HEIGHT, cond:x.properties.CONDITION_ASSESSMENT || 'Not rated', eap:x.properties.EAP_PREPARED}))).catch(() => {}),
+    agol(INF.hosp.url, {where:"STATUS = 'OPEN'", ...envParams(box), outFields:'NAME,BEDS,TRAUMA', resultRecordCount:500})
+      .then(f => out.fac.push(...f.filter(pt).map(x => ({kind:'hosp', ll:pt(x), name:infTitle(x.properties.NAME)})))).catch(() => {}),
+    agol(INF.power.url, {where:'Total_MW >= 1', ...envParams(box), outFields:'Plant_Name,Total_MW,PrimSource', resultRecordCount:500})
+      .then(f => out.fac.push(...f.filter(pt).map(x => ({kind:'power', ll:pt(x), name:x.properties.Plant_Name, mw:x.properties.Total_MW})))).catch(() => {}),
+    agol(INF.ww.url, {...envParams(box), outFields:'CWP_NAME,CWP_MAJOR_MINOR_STATUS', resultRecordCount:500})
+      .then(f => out.fac.push(...f.filter(pt).map(x => ({kind:'ww', ll:pt(x), name:infTitle(x.properties.CWP_NAME), major:x.properties.CWP_MAJOR_MINOR_STATUS === 'Major'})))).catch(() => {}),
+    agol(WFIGS + 'WFIGS_Interagency_Perimeters_Current/FeatureServer/0', {...envParams(box), outFields:'poly_IncidentName,attr_IncidentName', geometryPrecision:'5'})
+      .then(f => out.perims = f.filter(x => x.geometry)).catch(() => {}),
+  ]);
+  // floodplain check for each facility (cached), a few at a time
+  const todo = out.fac.slice(0, 160);
+  for (let i = 0; i < todo.length; i += 8) await Promise.all(todo.slice(i, i + 8).map(async f => { f.flood = await floodZoneAt(f.ll); }));
+  return out;
+}
+const FAC_WORD = {hosp:['hospital', 'hospitals'], power:['power plant', 'power plants'], ww:['wastewater plant', 'wastewater plants']};
+function infraFor(t, infra, live){
+  const ll = [t.c[1], t.c[0]], res = {dams:[], fac:[], boost:0, damBoost:0, facBoost:0, alerts:[]};
+  // dams within reach
+  for (const d of infra.dams) {
+    const km = kmBetween(ll, d.ll), reach = damReachKm(d);
+    if (km > reach) continue;
+    const near = 1 - km / reach, w = (DAM_COND[d.cond] ?? .5) * (d.eap === 'No' ? 1.3 : 1) * (.5 + .5 * Math.min(1, Math.log10(Math.max(+d.storage || 1, 1)) / 6));
+    res.damBoost += 22 * near * w;
+    res.dams.push({...d, km});
+  }
+  res.damBoost = Math.min(30, res.damBoost);
+  res.dams.sort((a, b) => (DAM_COND[b.cond] ?? .5) - (DAM_COND[a.cond] ?? .5) || a.km - b.km);
+  // facilities inside this tract
+  for (const f of infra.fac) {
+    const [lat, lng] = f.ll;
+    if (lng < t.box[0] || lng > t.box[2] || lat < t.box[1] || lat > t.box[3] || !pip([lng, lat], t.f.geometry)) continue;
+    const why = [];
+    if (f.flood && f.flood.zone === '100') why.push('in the 100-year floodplain');
+    const perim = infra.perims.find(p => pip([lng, lat], p.geometry));
+    if (perim) why.push('inside the ' + titleOff(perim.properties.poly_IncidentName || perim.properties.attr_IncidentName || 'active') + ' fire perimeter');
+    else { const fire = live.fires.find(x => kmBetween(f.ll, x.ll) < 5); if (fire) why.push(`${Math.round(kmBetween(f.ll, fire.ll) / 1.609 * 10) / 10} mi from the ${fire.name} fire`); }
+    const gauge = live.gauges.find(x => kmBetween(f.ll, x.ll) < 3 && ['minor', 'moderate', 'major'].includes(x.now));
+    if (gauge) why.push(`by ${gauge.name}, in ${gauge.now} flood now`);
+    const q = live.quakes.find(x => x.mag >= 5 && kmBetween(f.ll, x.ll) < 50);
+    if (q) why.push(`${Math.round(kmBetween(f.ll, q.ll) / 1.609)} mi from a M${q.mag.toFixed(1)} quake ${agoText(q.time)}`);
+    res.fac.push({...f, why});
+    if (why.length) res.facBoost += f.kind === 'hosp' ? 8 : f.kind === 'power' ? 6 : 5;
+    if (why.some(x => !/floodplain/.test(x))) res.alerts.push(`${FAC_WORD[f.kind][0][0].toUpperCase() + FAC_WORD[f.kind][0].slice(1)} ${f.name} ${why.filter(x => !/floodplain/.test(x)).join(', ')}`);
+  }
+  res.facBoost = Math.min(20, res.facBoost);
+  res.boost = res.damBoost + res.facBoost;
+  return res;
+}
+
 function riskPopup(t){
   const days = +$('crimeDays').value;
   const H = (k, v) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`;
@@ -2981,11 +3057,18 @@ function riskPopup(t){
       + H('Note', 'No incident feed covers this tract, so this is the whole department’s rate, not this neighborhood’s');
   } else crime = H('Crime score', 'No data: no incident feed or FBI report for this area');
   const hz = Object.keys(NRI_HAZ).map(k => [k, t.p[k + '_EALS'], t.p[k + '_EALR']]).filter(([, s, r]) => s > 0 && r && !/No Expected|Insufficient|Not Applicable/i.test(r)).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const hazard = (t.hazard != null ? H('Hazard score', `${Math.round(t.hazard)} · ${t.p.EAL_RATNG || ''} expected losses (national percentile)`) : H('Hazard score', 'Not rated'))
+  const I = t.infra || {dams:[], fac:[], boost:0, damBoost:0, facBoost:0};
+  const hazard = (t.hazard != null ? H('Hazard score', `${Math.round(t.hazard)}` + (I.boost >= 1 && t.hazBase != null ? ` · FEMA ${Math.round(t.hazBase)} + infrastructure ${Math.round(t.hazard - t.hazBase)}` : ` · ${t.p.EAL_RATNG || ''} expected losses (national percentile)`)) : H('Hazard score', 'Not rated'))
     + (hz.length ? H('Biggest hazards', hz.map(([k, , r]) => `${NRI_HAZ[k]} (${r.toLowerCase()})`).join(', ')) : '');
+  const damRow = d => `${d.name}${d.river ? ' (' + d.river + ')' : ''}, ${Math.round(d.km / 1.609 * 10) / 10} mi · condition ${String(d.cond).toLowerCase()}${d.eap === 'No' ? ' · no emergency plan' : ''}${+d.storage > 0 ? ' · ' + Math.round(+d.storage).toLocaleString() + ' acre-ft' : ''}`;
+  const dams = I.dams.length ? H('High-hazard dams within reach', I.dams.slice(0, 3).map(damRow).join('; ') + (I.dams.length > 3 ? `; +${I.dams.length - 3} more` : '')) : H('Dams', 'No high-hazard dam within reach');
+  const counts = Object.keys(FAC_WORD).map(k => [k, I.fac.filter(f => f.kind === k)]).filter(([, l]) => l.length).map(([k, l]) => `${l.length} ${FAC_WORD[k][l.length > 1 ? 1 : 0]}`).join(', ');
+  const exposed = I.fac.filter(f => f.why.length);
+  const fac = H('Critical facilities here', counts || 'None mapped in this tract') + (exposed.length ? H('Exposed', exposed.slice(0, 4).map(f => `${f.name} (${FAC_WORD[f.kind][0]}): ${f.why.join(', ')}`).join('; ') + (exposed.length > 4 ? `; +${exposed.length - 4} more` : '')) : (counts ? H('Exposed', 'None in the floodplain or near an active hazard') : ''));
   const live = t.live && t.live.length ? `<p class="note" style="color:#c92a2a"><b>Happening nearby now</b><br>${t.live.map(esc).join('<br>')}</p>` : '<p class="note">Nothing active nearby now: no wildfires, flooding rivers, unhealthy air or strong recent earthquakes.</p>';
   return `<div class="pp ctrypop"><b>${esc(tractLabel(t))}</b><span class="note">${esc(t.p.COUNTY || '')} County, ${esc(t.p.STATEABBRV || '')} · ${Number(t.p.POPULATION || 0).toLocaleString()} residents · ${(+t.p.AREA || 0).toFixed(1)} sq mi</span>
-    <table><tr><th colspan="2" class="cenhd">Crime</th></tr>${crime}<tr><th colspan="2" class="cenhd">Natural hazards</th></tr>${hazard}</table>${live}
+    <table><tr><th colspan="2" class="cenhd">Crime</th></tr>${crime}<tr><th colspan="2" class="cenhd">Natural hazards</th></tr>${hazard}<tr><th colspan="2" class="cenhd">Critical infrastructure</th></tr>${dams}${fac}</table>${live}
+    <p class="note">Dam reach is estimated from distance and reservoir size, not a flood map. Facilities: hospitals, power plants and wastewater plants, checked against FEMA's 100-year floodplain and active fires, floods and quakes.</p>
     <a href="https://hazards.fema.gov/nri/map" target="_blank" rel="noopener">FEMA National Risk Index (${esc(t.p.NRI_VER || '')})</a></div>`;
 }
 
@@ -3020,7 +3103,7 @@ function riskDraw(){
     const style = {color: hot ? '#e03131' : '#ffffff', weight: hot ? 2.2 : .7, dashArray: hot ? '5 4' : null, opacity:.9, fillColor: col || '#adb5bd', fillOpacity: col ? (est ? .38 : .62) : .12};
     const g = L.geoJSON(t.f, {pane:'risk', style});
     g.eachLayer(l => {
-      const tip = `${tractLabel(t)} · crime ${t.crime == null ? '–' : Math.round(t.crime) + (t.crimeSrc === 'fbi' ? ' (est.)' : '')} · hazards ${t.hazard == null ? '–' : Math.round(t.hazard)}${hot ? ' · ⚠ active nearby' : ''}`;
+      const tip = `${tractLabel(t)} · crime ${t.crime == null ? '–' : Math.round(t.crime) + (t.crimeSrc === 'fbi' ? ' (est.)' : '')} · hazards ${t.hazard == null ? '–' : Math.round(t.hazard)}${t.infra && t.infra.boost >= 1 ? ' (incl. infrastructure)' : ''}${hot ? ' · ⚠ active nearby' : ''}`;
       l.bindTooltip(tip, {sticky:true}).bindPopup(() => riskPopup(t), {maxWidth:340});
       l.on('mouseover', () => l.setStyle({weight:3})).on('mouseout', () => l.setStyle({weight:style.weight}));
     });
@@ -3041,7 +3124,7 @@ async function loadRisk(){
   try {
     const days = +$('crimeDays').value;
     const srcs = sourcesInView();
-    const [feats, live] = await Promise.all([riskQueryNri(), riskLive(box), ...srcs.map(s => loadSource(s, days, false))]);
+    const [feats, live, infra] = await Promise.all([riskQueryNri(), riskLive(box), riskInfra(box), ...srcs.map(s => loadSource(s, days, false))]);
     if (my !== riskSeq) return;
     const states = [...new Set(feats.map(f => f.properties.STATEABBRV).filter(Boolean))];
     const agencies = await riskFbiAgencies(states);
@@ -3073,11 +3156,17 @@ async function loadRisk(){
       if (fr) { t.crimeSrc = 'fbi'; t.agency = ag; t.fbi = fr; t.crime = Math.max(0, Math.min(100, 50 + 35 * Math.log2(fr.ratio))); }
       else t.crime = null;
     }
-    for (const t of tracts) { t.hazard = t.p.EAL_SCORE != null && t.p.EAL_SCORE >= 0 ? +t.p.EAL_SCORE : null; t.live = liveFor([t.c[1], t.c[0]], live); }
+    for (const t of tracts) {
+      t.hazBase = t.p.EAL_SCORE != null && t.p.EAL_SCORE >= 0 ? +t.p.EAL_SCORE : null;
+      t.live = liveFor([t.c[1], t.c[0]], live);
+      t.infra = infraFor(t, infra, live);
+      t.hazard = t.hazBase == null ? null : Math.min(100, t.hazBase + t.infra.boost);
+      t.live.push(...t.infra.alerts);
+    }
     riskTracts = tracts;
     riskDraw();
-    const hot = tracts.filter(t => t.live.length).length, est = tracts.filter(t => t.crimeSrc === 'fbi').length;
-    $('st-risk').textContent = `${tracts.length} neighborhoods scored` + (covered.length ? ` · crime from incident reports in ${covered.length}` : '') + (est ? `, city-wide estimates in ${est}` : '') + (hot ? ` · ⚠ ${hot} with active hazards nearby` : '') + ` · ${hhmm(new Date())}`;
+    const hot = tracts.filter(t => t.live.length).length, est = tracts.filter(t => t.crimeSrc === 'fbi').length, damT = tracts.filter(t => t.infra.damBoost >= 1).length, facT = tracts.filter(t => t.infra.facBoost > 0).length;
+    $('st-risk').textContent = `${tracts.length} neighborhoods scored` + (covered.length ? ` · crime from incident reports in ${covered.length}` : '') + (est ? `, city-wide estimates in ${est}` : '') + (hot ? ` · ⚠ ${hot} with active hazards nearby` : '') + (damT ? ` · ${damT} within reach of high-hazard dams` : '') + (facT ? ` · ${facT} with exposed critical facilities` : '') + ` · ${hhmm(new Date())}`;
   } catch(e) { if (my === riskSeq) $('st-risk').textContent = 'Could not score this area · ' + e.message; }
 }
 $('riskTop').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), Math.max(map.getZoom(), 13)); });
