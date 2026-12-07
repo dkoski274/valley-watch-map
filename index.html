@@ -2393,7 +2393,7 @@ setInterval(() => { if ($('t-sat').checked && !document.hidden) { passKey = ''; 
 
 /* ---------- critical infrastructure (US): EIA, HIFLD, USACE NID, EPA ---------- */
 const FEDDATA = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/';
-map.createPane('infra'); map.getPane('infra').style.zIndex = 330;
+map.createPane('infra'); map.getPane('infra').style.zIndex = 410;   // above the crime heat canvas (400), which would otherwise swallow taps
 const infRender = L.svg({pane:'infra'}), infLayer = L.layerGroup();
 const INF_SRC = {Coal:'#495057', 'Natural Gas':'#f08c00', Nuclear:'#e03131', Hydroelectric:'#1c7ed6', Wind:'#20c997', Solar:'#fab005', Petroleum:'#862e9c', Biomass:'#5c940d', Geothermal:'#d9480f', Batteries:'#3bc9db', Other:'#868e96'};
 const infSrcCol = s => { s = String(s || ''); for (const k in INF_SRC) if (s.toLowerCase().includes(k.toLowerCase().split(' ')[0])) return INF_SRC[k]; return INF_SRC.Other; };
