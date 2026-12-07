@@ -2627,7 +2627,9 @@ async function loadUcdp(){
   try {
     const r = await fetch('data/ucdp.json?' + Math.floor(Date.now() / 36e5));
     if (!r.ok) throw new Error(r.status === 404 ? 'no data yet (the daily job hasn’t run)' : 'HTTP ' + r.status);
-    ucdpData = await r.json(); ucdpAt = Date.now();
+    const j = await r.json();
+    if (j.rows) { const T = new Set(j.text); j.events = j.rows.map(a => Object.fromEntries(j.cols.map((c, i) => [c, T.has(c) ? j.strings[a[i]] : a[i]]))); delete j.rows; delete j.strings; }
+    ucdpData = j; ucdpAt = Date.now();
     drawUcdp();
   } catch(e) { $('st-ucdp').textContent = 'Could not load UCDP data · ' + e.message; }
 }

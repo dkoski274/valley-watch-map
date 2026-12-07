@@ -101,8 +101,18 @@ def main():
             "src": (r.get("source_headline") or "")[:200], "srcdate": (r.get("source_date") or "")[:10],
         })
     rows.sort(key=lambda x: x["d1"])
-    data = {"updated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "releases": used, "newest": rows[-1]["d1"] if rows else None,
-            "types": TYPES, "prec": PREC, "events": rows}
+    # compact: repeated text (sides, conflicts, places, sources) goes into one string table, rows become arrays
+    strs, idx = [], {}
+    def S(v):
+        v = "" if v is None else str(v)
+        if v not in idx:
+            idx[v] = len(strs); strs.append(v)
+        return idx[v]
+    cols = ["id", "d0", "d1", "lat", "lng", "prec", "t", "dyad", "conflict", "a", "b", "best", "low", "high", "civ", "country", "adm1", "where", "src", "srcdate"]
+    text = {"dyad", "conflict", "a", "b", "country", "adm1", "where", "src"}
+    packed = [[S(r[c]) if c in text else r[c] for c in cols] for r in rows]
+    data = {"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "releases": used, "newest": rows[-1]["d1"] if rows else None,
+            "types": TYPES, "prec": PREC, "cols": cols, "text": sorted(text), "strings": strs, "rows": packed}
     os.makedirs("data", exist_ok=True)
     json.dump(data, open(OUT, "w"), separators=(",", ":"))
     print(f"{len(rows)} events, newest {data['newest']}, {os.path.getsize(OUT) / 1e6:.1f} MB")
