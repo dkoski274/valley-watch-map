@@ -291,7 +291,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <div class="row">
           <select id="gdHours" aria-label="Time window"><option value="6">Last 6 hours</option><option value="24" selected>Last 24 hours</option><option value="48">Last 48 hours</option></select>
         </div>
-        <div class="row boatkey"><span><i style="background:#e03131"></i>Bombing, assassination, hostage taking</span><span><i style="background:#f08c00"></i>Armed clashes and strikes</span><span><i style="background:#862e9c"></i>Mass violence</span></div>
+        <div class="row boatkey" id="gdKey" data-burst="#e03131,#f08c00,#862e9c"><span>Bombing, assassination, hostage taking</span><span>Armed clashes and strikes</span><span>Mass violence</span></div>
         <p class="note">From <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener">The GDELT Project</a>, which reads world news and codes reported events automatically, updated every 30 minutes. Events are not verified: one incident can appear more than once, locations can be off, and stories can be misread. Check the source article.</p>
       </div>
     </details>
@@ -607,6 +607,62 @@ async function arcgisPages(url, where, fields, onRow, label){
   }
 }
 const titleCase = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+
+/* ---------- marker shapes: every point layer gets its own outline so layers never look alike ----------
+   crime octagon · FBI shield · conflict-news starburst · sex offender house · quake rings · fire flame ·
+   launch rocket · reentry comet · spreadsheet warning triangle · river diamond · air-quality pill ·
+   satellite body with panels · boat (far out) triangle · infrastructure rounded badges · my pins teardrop/coin */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const svgIcon = (w, h, body, opts = {}) => L.divIcon({className:'', iconSize:[w, h], iconAnchor:opts.anchor || [w / 2, h / 2], popupAnchor:opts.popup || [0, -h / 2],
+  html:`<svg width="${w}" height="${h}" viewBox="0 0 24 24" style="display:block;overflow:visible;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))">${body}</svg>`});
+const svgText = (t, y = 16.2, size = 9.5, col = '#fff') => t === '' || t == null ? '' : `<text x="12" y="${y}" text-anchor="middle" font-family="Hanken Grotesk,system-ui,sans-serif" font-size="${String(t).length > 2 ? size - 2.5 : size}" font-weight="800" fill="${col}">${esc(String(t))}</text>`;
+// polygon points for shapes drawn on canvas/SVG renderers (unit radius, centered)
+const SHAPE_PTS = {
+  tri:[[0,-1.25],[1.1,.85],[-1.1,.85]],
+  diamond:[[0,-1.25],[1.25,0],[0,1.25],[-1.25,0]],
+  shield:[[0,-1.15],[1,-.75],[1,.05],[.65,.75],[0,1.2],[-.65,.75],[-1,.05],[-1,-.75]],
+  burst:Array.from({length:16}, (_, i) => { const a = i * Math.PI / 8 - Math.PI / 2, r = i % 2 ? .55 : 1.25; return [Math.cos(a) * r, Math.sin(a) * r]; }),
+  pill:[[-1.35,-.55],[1.35,-.55],[1.6,0],[1.35,.55],[-1.35,.55],[-1.6,0]],
+};
+const SAT_PARTS = [[[-.55,-.55],[.55,-.55],[.55,.55],[-.55,.55]], [[-2.1,-.32],[-.8,-.32],[-.8,.32],[-2.1,.32]], [[.8,-.32],[2.1,-.32],[2.1,.32],[.8,.32]]];
+const ShapeMarker = L.CircleMarker.extend({
+  options:{shape:'tri'},
+  _polys(){ const p = this._point, r = this._radius, k = this.options.shape;
+    const parts = k === 'sat' ? SAT_PARTS : [SHAPE_PTS[k] || SHAPE_PTS.tri];
+    return parts.map(poly => poly.map(([x, y]) => [p.x + x * r, p.y + y * r])); },
+  _updateBounds(){ const r = this._radius * (this.options.shape === 'sat' ? 2.2 : 1.7), w = this._clickTolerance(), d = [r + w, r + w]; this._pxBounds = new L.Bounds(this._point.subtract(d), this._point.add(d)); },
+  _updatePath(){
+    const rd = this._renderer; if (!rd) return;
+    const polys = this._polys();
+    if (rd instanceof L.Canvas) {
+      if (!rd._drawing || this._empty()) return;
+      const ctx = rd._ctx; ctx.beginPath();
+      for (const poly of polys) { poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); }
+      rd._fillStroke(ctx, this);
+    } else rd._setPath(this, this._empty() ? 'M0 0' : polys.map(poly => 'M' + poly.map(([x, y]) => x.toFixed(1) + ' ' + y.toFixed(1)).join('L') + 'z').join(''));
+  },
+});
+const shapeMarker = (ll, opts) => new ShapeMarker(ll, opts);
+
+// small versions of each layer's marker, for legends and the sidebar
+const SWATCH = {
+  octagon: c => `<path d="M8 1.2h8l6.8 6.8v8L16 22.8H8L1.2 16V8z" fill="${c}" stroke="#fff" stroke-width="1.6"/>`,
+  shield: c => `<path d="M12 .8 22.5 4.6v7.2c0 5.6-4.4 9.6-10.5 11.4C5.9 21.4 1.5 17.4 1.5 11.8V4.6z" fill="${c}" stroke="#fff" stroke-width="1.4"/>`,
+  burst: c => `<path d="${SHAPE_PTS.burst.map(([x, y], i) => (i ? 'L' : 'M') + (12 + x * 9.5).toFixed(1) + ' ' + (12 + y * 9.5).toFixed(1)).join('')}z" fill="${c}" stroke="#fff" stroke-width="1.2"/>`,
+  house: c => `<path d="M12 1.5 22.5 10.5V22.5H1.5V10.5z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>`,
+  rings: c => `<circle cx="12" cy="12" r="10.6" fill="none" stroke="${c}" stroke-width="1.8" opacity=".75"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="${c}" stroke-width="2"/><circle cx="12" cy="12" r="3.4" fill="${c}"/>`,
+  flame: c => `<circle cx="12" cy="12" r="11" fill="${c}" stroke="#fff" stroke-width="1.6"/><path d="M12 5c1 2.6-1.6 3.6-1.6 6 0 1 .6 1.7 1.3 1.9-.3-1.4.8-2.3 1.6-3.2.9 1.2 2.7 2.6 2.7 4.6a4 4 0 0 1-8 0c0-2.8 2.2-4.4 4-9.3z" fill="#fff"/>`,
+  pill: c => `<rect x="1" y="6.5" width="22" height="11" rx="5.5" fill="${c}" stroke="#fff" stroke-width="1.4"/>`,
+  diamond: c => `<path d="M12 1.5 22.5 12 12 22.5 1.5 12z" fill="${c}" stroke="#fff" stroke-width="1.6"/>`,
+  rocket: c => `<path d="M12 1.2c3.1 2.4 4.6 6 4.6 10v4.4l2.6 3.1v3.1l-4.4-1.7H9.2l-4.4 1.7v-3.1l2.6-3.1v-4.4c0-4 1.5-7.6 4.6-10z" fill="${c}" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2" fill="#fff"/>`,
+  comet: c => `<path d="M22 2 10 11M19.5 1 9 8.5M23 4.5 11.5 12.5" stroke="#ffa94d" stroke-width="2" stroke-linecap="round"/><circle cx="8.5" cy="15" r="7" fill="${c}" stroke="#fff" stroke-width="1.4"/>`,
+  sat: c => `<rect x="9" y="9" width="6" height="6" fill="${c}" stroke="#fff" stroke-width="1"/><rect x="1" y="10.2" width="7" height="3.6" fill="${c}" stroke="#fff" stroke-width=".8"/><rect x="16" y="10.2" width="7" height="3.6" fill="${c}" stroke="#fff" stroke-width=".8"/>`,
+  tri: c => `<path d="M12 2 22 20H2z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>`,
+  warn: c => `<path d="M12 1.6 23 21.6H1z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><text x="12" y="19.2" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" font-family="system-ui">!</text>`,
+  plane: c => `<path d="M12 1.5c.9 0 1.4 1 1.4 2.3v5.4l8.6 5v2.2l-8.6-2.6v5l2.4 1.8v1.7L12 21.2l-3.8 1.1v-1.7l2.4-1.8v-5L2 16.4v-2.2l8.6-5V3.8c0-1.3.5-2.3 1.4-2.3z" fill="${c}" stroke="#fff" stroke-width="1"/>`,
+  badge: c => `<rect x="1.2" y="1.2" width="21.6" height="21.6" rx="5.5" fill="${c}" stroke="#fff" stroke-width="1.6"/><path d="M13.2 3 6 13.4h5l-1.2 7.6L17.5 10.6h-5z" fill="#fff"/>`,
+};
+const swatch = (kind, c, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="flex:none;overflow:visible;vertical-align:middle">${SWATCH[kind](c)}</svg>`;
 const streetOf = a => String(a || '').replace(/^\d+\s*(xx\s*)?(block|blk)\.?\s+(of\s+)?/i, '').trim();
 
 const CRIME_SOURCES = [
@@ -906,8 +962,7 @@ const PIN_ZOOM = 15;
 const TYPE_COLOR = {Person:'#a3002e', Property:'#ff3d71', Society:'#d97706', Other:'#6b7280'};
 const RANK = {Person:3, Property:2, Society:1};
 let crimeSpots = [], pinBounds = null;
-const crimeIcon = (col, n) => L.divIcon({className:'', iconSize:[26,26], iconAnchor:[13,13], popupAnchor:[0,-12],
-  html:`<div class="cpin" style="background:${col}">${n > 1 ? (n > 99 ? '99+' : n) : ''}</div>`});
+const crimeIcon = (col, n) => svgIcon(26, 26, `<path d="M8 1.2h8l6.8 6.8v8L16 22.8H8L1.2 16V8z" fill="${col}" stroke="#fff" stroke-width="1.8"/>` + svgText(n > 1 ? (n > 99 ? '99+' : n) : ''));
 function crimePopup(s){
   const a0 = s.list[0];
   const head = a0.addr ? esc(String(a0.addr).replace(/ (BLOCK|BLK)\.? (OF )?/i, ' block of ').toLowerCase()) + ', ' + esc(a0.city) : 'This location';
@@ -1148,7 +1203,7 @@ async function loadBoatsInner(){
         let m = boats.get(id);
         if (mode === 'dots') {
           const col = boatCat(p.type)[1];
-          if (!m) { m = L.circleMarker([lat, lng], {renderer:boatCanvas, pane:'dots', radius:(p.sog || 0) >= 0.5 ? 3.5 : 2.5, color:'#fff', weight:0.8, fillColor:col, fillOpacity:.9}).bindPopup(() => boatPopup(m._p), {maxWidth:260}).addTo(boatLayer); boats.set(id, m); }
+          if (!m) { m = shapeMarker([lat, lng], {shape:'tri', renderer:boatCanvas, pane:'dots', radius:(p.sog || 0) >= 0.5 ? 3.5 : 2.5, color:'#fff', weight:0.8, fillColor:col, fillOpacity:.9}).bindPopup(() => boatPopup(m._p), {maxWidth:260}).addTo(boatLayer); boats.set(id, m); }
           else m.setLatLng([lat, lng]);
         } else {
           const label = labels ? titleOff((p.name || '').trim()) : '';
@@ -1256,7 +1311,7 @@ async function fbiLoadState(st){
 }
 function fbiKey(){
   const key = $('fbiKey'); if (key.childElementCount) return;
-  const add = (c, label) => { const row = document.createElement('span'), sw = document.createElement('i'); sw.style.background = c; sw.style.borderRadius = '50%'; sw.style.width = '12px'; row.append(sw, label); key.append(row); };
+  const add = (c, label) => { const row = document.createElement('span'); row.insertAdjacentHTML('beforeend', swatch('shield', c, 16)); row.append(label); key.append(row); };
   for (const [, c, label] of FBI_BANDS) add(c, label);
   add('#adb5bd', 'Not enough months reported');
 }
@@ -1286,7 +1341,7 @@ async function drawFbi(){
     const nth = seen[k] = (seen[k] || 0) + 1;
     const off = nth > 1 ? [Math.cos(nth * 2.1) * 0.012 * Math.ceil(nth / 6), Math.sin(nth * 2.1) * 0.016 * Math.ceil(nth / 6)] : [0, 0];
     const r = Math.max(zoomedOut ? 3.5 : 5, Math.min(22, (zoomedOut ? 1 : 4) + Math.sqrt(a.pop) / 40));
-    const m = L.circleMarker([a.lat + off[0], a.lng + off[1]], {radius:r, color:'#fff', weight:1.2, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? .85 : .5});
+    const m = shapeMarker([a.lat + off[0], a.lng + off[1]], {shape:'shield', radius:r, color:'#fff', weight:1.2, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? .9 : .5});
     m.bindTooltip(`${a.name}, ${a.state}: ${s.rate == null || s.months < 6 ? 'not enough months reported' : Math.round(s.rate).toLocaleString() + ' per 100,000'}`, {direction:'top', opacity:.9});
     m.bindPopup(() => fbiPopup(a), {maxWidth:320});
     m.addTo(fbiLayer);
@@ -1582,7 +1637,7 @@ function drawGd(){
   const since = Date.now() - +$('gdHours').value * 36e5;
   const ev = gdData.events.filter(e => gdTime(e.added) >= since);
   for (const e of ev) {
-    L.circleMarker([e.lat, e.lng], {renderer:gdCanvas, pane:'dots', radius:4 + Math.min(6, e.sources), color:'#fff', weight:1, fillColor:GD_COL[e.cat] || '#e03131', fillOpacity:.85})
+    shapeMarker([e.lat, e.lng], {shape:'burst', renderer:gdCanvas, pane:'dots', radius:4 + Math.min(6, e.sources), color:'#fff', weight:1, fillColor:GD_COL[e.cat] || '#e03131', fillOpacity:.85})
       .bindPopup(() => gdPopup(e), {maxWidth:280}).addTo(gdLayer);
   }
   const counts = {terror:0, combat:0, mass:0}; for (const e of ev) counts[e.cat] = (counts[e.cat] || 0) + 1;
@@ -1722,8 +1777,9 @@ async function waCityLink(c){
   else st.append(link(info.all, info.label || `Open the ${region} statewide search`), (info.note || '') + ' · pins are Idaho, Montana, D.C., Tennessee and Missouri only');
   waLastCity = city;
 }
-const sorIcon = (n, kind) => L.divIcon({className:'', iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-10],
-  html:`<div class="sorpin${kind ? ' ' + kind : ''}">${n > 1 ? n : kind === 'v' ? 'V' : 'R'}</div>`});
+const sorIcon = (n, kind) => { const fill = kind === 'v' ? '#9a3412' : '#334155';
+  const body = kind === 'sv' ? `<defs><linearGradient id="sorsv" x1="0" y1="0" x2="1" y2="1"><stop offset=".5" stop-color="#334155"/><stop offset=".5" stop-color="#9a3412"/></linearGradient></defs>` : '';
+  return svgIcon(24, 24, body + `<path d="M12 1.5 22.5 10.5V22.5H1.5V10.5z" fill="${kind === 'sv' ? 'url(#sorsv)' : fill}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>` + svgText(n > 1 ? n : kind === 'v' ? 'V' : 'R', 19)); };
 // The District of Columbia publishes its registry as open data (block-level locations).
 const DC_SOR = 'https://maps2.dcgis.dc.gov/dcgis/rest/services/FEEDS/MPD/FeatureServer/20';
 const DCB = L.latLngBounds([38.79, -77.12], [39.0, -76.9]);
@@ -1943,7 +1999,7 @@ $('relayForm').addEventListener('submit', e => {
 
 /* ---------- hazards: wildfires, earthquakes, air quality & smoke, rivers & floods, flight restrictions ---------- */
 map.createPane('hazard'); map.getPane('hazard').style.zIndex = 320;
-const legendRows = (el, rows, round) => { el.textContent = ''; for (const [c, label] of rows) { const row = document.createElement('span'), sw = document.createElement('i'); sw.style.background = c; if (round) { sw.style.borderRadius = '50%'; sw.style.width = '12px'; } row.append(sw, label); el.append(row); } };
+const legendRows = (el, rows, round) => { el.textContent = ''; for (const [c, label] of rows) { const row = document.createElement('span'); if (typeof round === 'string') { row.insertAdjacentHTML('beforeend', swatch(round, c, 16)); row.append(label); el.append(row); continue; } const sw = document.createElement('i'); sw.style.background = c; if (round) { sw.style.borderRadius = '50%'; sw.style.width = '12px'; } row.append(sw, label); el.append(row); } };
 const agoText = ms => { const m = Math.round((Date.now() - ms) / 6e4); return m < 60 ? `${Math.max(1, m)} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`; };
 const viewBox = (pad = 0.1) => { const b = map.getBounds().pad(pad); return [Math.max(-180, b.getWest()), Math.max(-85, b.getSouth()), Math.min(180, b.getEast()), Math.min(85, b.getNorth())]; };
 const envParams = box => ({geometry: box.map(v => v.toFixed(4)).join(','), geometryType:'esriGeometryEnvelope', inSR:'4326', spatialRel:'esriSpatialRelIntersects'});
@@ -2017,6 +2073,7 @@ $('fireSmall').onchange = () => { store.set('fireSmall', $('fireSmall').checked)
 /* earthquakes: USGS GeoJSON summary feeds */
 const eqLayer = L.layerGroup();
 let eqSeq = 0;
+const eqIcon = (col, r) => { const s = Math.round(Math.max(14, Math.min(60, r * 2.4))); return svgIcon(s, s, `<circle cx="12" cy="12" r="10.6" fill="none" stroke="${col}" stroke-width="1.6" opacity=".75"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="${col}" stroke-width="1.8"/><circle cx="12" cy="12" r="3.4" fill="${col}" stroke="#fff" stroke-width="1"/>`); };
 const EQ_AGE = [[36e5, '#c92a2a', 'Past hour'], [864e5, '#f76707', 'Past day'], [6048e5, '#fab005', 'Past week'], [Infinity, '#adb5bd', 'Older']];
 async function loadEq(){
   if (!$('t-eq').checked) return;
@@ -2043,13 +2100,13 @@ async function loadEq(){
         ].filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
         return `<div class="pp ctrypop"><b>${esc(p.title || p.place || 'Earthquake')}</b><table>${rows}</table>${/^https:\/\//.test(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">USGS event page · Did you feel it?</a>` : ''}</div>`;
       };
-      L.circleMarker([lat, lng], {radius:r, color:'#fff', weight:1, fillColor:col, fillOpacity:.75}).bindTooltip(`M${mag.toFixed(1)} · ${p.place || ''} · ${agoText(p.time)}`, {direction:'top'}).bindPopup(html, {maxWidth:300}).addTo(eqLayer);
+      L.marker([lat, lng], {icon:eqIcon(col, r)}).bindTooltip(`M${mag.toFixed(1)} · ${p.place || ''} · ${agoText(p.time)}`, {direction:'top'}).bindPopup(html, {maxWidth:300}).addTo(eqLayer);
     }
     const near = feats.filter(f => map.getBounds().contains([f.geometry.coordinates[1], f.geometry.coordinates[0]])).length;
     $('st-eq').textContent = `${feats.length.toLocaleString()} worldwide · ${near} in view · ${hhmm(new Date())}`;
   } catch(e) { if (my === eqSeq) $('st-eq').textContent = 'USGS feed unavailable · ' + e.message; }
 }
-legendRows($('eqKey'), EQ_AGE.slice(0, 3).map(([, c, l]) => [c, l]).concat([['#adb5bd', 'Older']]), true);
+legendRows($('eqKey'), EQ_AGE.slice(0, 3).map(([, c, l]) => [c, l]).concat([['#adb5bd', 'Older']]), 'rings');
 $('t-eq').addEventListener('change', () => hazToggle('eq', $('t-eq').checked, () => every('eq', loadEq, 5 * 6e4), [eqLayer], 'eq'));
 $('eqFeed').value = store.get('eqFeed', '2.5_week');
 $('eqFeed').onchange = () => { store.set('eqFeed', $('eqFeed').value); loadEq(); };
@@ -2207,11 +2264,11 @@ async function loadSat(){
     satLayer.clearLayers(); satTrack.clearLayers(); satSel = null; sats = next;
     for (const s of sats) {
       const big = s.kind === 'stations';
-      s.m = L.circleMarker([0, 0], {renderer:satRender, radius:big ? 6 : sats.length > 2500 ? 2.5 : 4, color:'#fff', weight:big ? 1.5 : .8, fillColor:SAT_KIND[s.kind][0], fillOpacity:.95})
+      s.m = shapeMarker([0, 0], {shape:'sat', renderer:satRender, radius:big ? 4.5 : sats.length > 2500 ? 2 : 3, color:'#fff', weight:big ? 1.5 : .8, fillColor:SAT_KIND[s.kind][0], fillOpacity:.95})
         .bindTooltip(esc(s.name), {direction:'top'}).bindPopup(() => satPopup(s), {maxWidth:300});
       s.m.on('popupopen', () => { satSel = s; satDrawTrack(); }).on('popupclose', () => { if (satSel === s) { satSel = null; satTrack.clearLayers(); } });
     }
-    legendRows($('satKey'), [...new Set(sats.map(s => s.kind))].map(k => SAT_KIND[k]), true);
+    legendRows($('satKey'), [...new Set(sats.map(s => s.kind))].map(k => SAT_KIND[k]), 'sat');
     satMove(true);
     if (selId) { const s = sats.find(x => x.norad === selId); if (s) s.m.openPopup(); }
   } catch(e) { if (my === satSeq) $('st-sat').textContent = 'Orbit data unavailable · ' + e.message; }
@@ -2228,7 +2285,7 @@ map.on('moveend', () => { satMove(true); if (satSel) satDrawTrack(); });
 /* rocket launches: Launch Library 2 upcoming launches, pads marked on the map */
 const lchLayer = L.layerGroup();
 let lchSeq = 0, lchData = [];
-const lchIcon = soon => L.divIcon({className:'', iconSize:[22, 22], iconAnchor:[11, 13], html:`<svg width="22" height="22" viewBox="0 0 22 22"${soon ? ' class="lchsoon"' : ''}><path d="M11 2 L20 19 L2 19 Z" fill="#f76707" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`});
+const lchIcon = soon => L.divIcon({className:'', iconSize:[24, 24], iconAnchor:[12, 12], html:`<svg width="24" height="24" viewBox="0 0 24 24"${soon ? ' class="lchsoon"' : ''} style="display:block;overflow:visible;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))"><path d="M12 1.2c3.1 2.4 4.6 6 4.6 10v4.4l2.6 3.1v3.1l-4.4-1.7H9.2l-4.4 1.7v-3.1l2.6-3.1v-4.4c0-4 1.5-7.6 4.6-10z" fill="#f76707" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2" fill="#fff"/></svg>`});
 const lchT = l => Date.parse(l.net);
 function lchWhen(l){
   const t = lchT(l), pr = (l.net_precision && (l.net_precision.abbrev || l.net_precision.name) || 'MIN').toUpperCase();
@@ -2627,7 +2684,7 @@ async function loadRnt(){
     for (const o of rnt) {
       if (!o.rec) continue;
       const tr = rntTrack(o);
-      o.m = L.circleMarker([0, 0], {radius:6, color:'#fff', weight:1.5, fillColor:'#e8590c', fillOpacity:1}).bindTooltip(esc(o.name), {direction:'top'}).bindPopup(() => rntPopup(o), {maxWidth:300}).addTo(rntLayer);
+      o.m = L.marker([0, 0], {icon:svgIcon(24, 24, '<path d="M21.5 2.5 9.5 11.5M19 1.5 8.5 9M22.5 5 11 13" stroke="#ffa94d" stroke-width="1.8" stroke-linecap="round" opacity=".9"/><circle cx="8" cy="15" r="6" fill="#e8590c" stroke="#fff" stroke-width="1.6"/><circle cx="8" cy="15" r="2.2" fill="#ffe8cc"/>', {anchor:[8 , 15]}), zIndexOffset:400}).bindTooltip(esc(o.name), {direction:'top'}).bindPopup(() => rntPopup(o), {maxWidth:300}).addTo(rntLayer);
       o.m.on('popupopen', () => tr.addTo(rntLayer)).on('popupclose', () => rntLayer.removeLayer(tr));
     }
     rntMove();
@@ -2675,7 +2732,7 @@ function drawAq(){
     };
     const m = labels
       ? L.marker([lat, lng], {icon:L.divIcon({className:'', iconSize:[30, 22], iconAnchor:[15, 11], html:`<div style="background:${b[1]};color:${b[3]};border:1.5px solid #fff;border-radius:11px;font:700 12px/19px system-ui;text-align:center;box-shadow:0 1px 3px #0005">${aqi}</div>`})})
-      : L.circleMarker([lat, lng], {radius:5, color:'#fff', weight:1, fillColor:b[1], fillOpacity:.9});
+      : shapeMarker([lat, lng], {shape:'pill', radius:4, color:'#fff', weight:1, fillColor:b[1], fillOpacity:.95});
     m.bindTooltip(`${titleOff(p.SiteName || 'Monitor')}: AQI ${aqi}, ${b[2]}`, {direction:'top'}).bindPopup(pop, {maxWidth:300}).addTo(aqLayer);
     n++;
   }
@@ -3319,6 +3376,11 @@ let parMoveT;
 map.on('moveend', () => { clearTimeout(parMoveT); parMoveT = setTimeout(loadParcels, 450); });
 if (store.get('on-par', false)) { $('t-par').checked = true; $('sub-par').hidden = false; parLayer.addTo(map); loadParcels(); }
 
+
+// sidebar: show each layer's own marker shape next to its name, so the map and the list match
+{ const SIDE = {crime:['octagon', '#a3002e'], fbi:['shield', '#c2255c'], sor:['house', '#334155'], gd:['burst', '#e03131'], fire:['flame', '#e8590c'], eq:['rings', '#f76707'], aq:['pill', '#fab005'], riv:['diamond', '#1c7ed6'], inf:['badge', '#7048e8'], air:['plane', '#1c7ed6'], boat:['tri', '#0ca678'], sat:['sat', '#5c7cfa'], lch:['rocket', '#f76707'], rnt:['comet', '#e8590c'], sheet:['warn', '#f76707']};
+  for (const [id, [k, c]] of Object.entries(SIDE)) { const dot = $('t-' + id) && $('t-' + id).closest('.layer') && $('t-' + id).closest('.layer').querySelector('.dot'); if (dot) { dot.style.cssText = 'background:none;width:16px;height:16px;border-radius:0;display:inline-flex'; dot.innerHTML = swatch(k, c, 16); } }
+  const gk = $('gdKey'); if (gk) [...gk.children].forEach((sp, i) => sp.insertAdjacentHTML('afterbegin', swatch('burst', gk.dataset.burst.split(',')[i], 14))); }
 /* ---------- my spreadsheet (CSV from a published link or a local file) ---------- */
 const sheetLayer = L.layerGroup();
 $('t-sheet').checked = store.get('on-sheet', true);
@@ -3329,7 +3391,7 @@ $('t-sheet').addEventListener('change', () => {
   else map.removeLayer(sheetLayer);
 });
 const SHEET_COLORS = ['#f76707', '#e03131', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f59f00', '#0b7285'];
-const sheetIcon = (col, rough) => L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11], popupAnchor:[0,-12], html:`<div class="sheetpin${rough ? ' rough' : ''}" style="background:${col}"><span>!</span></div>`});
+const sheetIcon = (col, rough) => svgIcon(24, 24, `<path d="M12 1.6 23 21.6H1z" fill="${col}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"${rough ? ' stroke-dasharray="3 2" opacity=".7"' : ''}/>` + svgText('!', 19.2, 12));
 const geoCache = new Map();   // place text -> [lat, lng] or null, for this session only
 const pick = (cols, names) => cols.find(c => names.includes(c.toLowerCase().replace(/[^a-z]/g, '')));
 async function geocodePlace(q){
@@ -3395,7 +3457,7 @@ async function plotSheet(text, label){
   const catColor = {};
   for (const r of rows) { const k = catC ? String(r[catC] || 'Other').trim() || 'Other' : 'Rows'; if (!(k in catColor)) catColor[k] = SHEET_COLORS[Object.keys(catColor).length % SHEET_COLORS.length]; }
   const legend = $('sheetLegend'); legend.textContent = '';
-  if (catC) for (const [k, c] of Object.entries(catColor)) { const sp = document.createElement('span'); const i = document.createElement('i'); i.style.background = c; i.style.borderRadius = '2px'; i.style.transform = 'rotate(45deg)'; sp.append(i, k); legend.append(sp); }
+  if (catC) for (const [k, c] of Object.entries(catColor)) { const sp = document.createElement('span'); sp.insertAdjacentHTML('beforeend', swatch('warn', c, 14)); sp.append(k); legend.append(sp); }
   sheetLayer.clearLayers();
   let placed = 0, missed = 0, done = 0;
   const bounds = [];
