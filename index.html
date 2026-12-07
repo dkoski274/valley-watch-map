@@ -157,6 +157,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 @keyframes lchpulse{50%{transform:scale(1.25)}}
 .lchsoon{animation:lchpulse 1.6s ease-in-out infinite;transform-origin:50% 60%}
 @media(prefers-reduced-motion:reduce){.lchsoon{animation:none}}
+.leaflet-heatmap-layer{pointer-events:none}
 </style>
 </head>
 <body>
@@ -2981,7 +2982,7 @@ const BIV = [['#e8e8e8', '#ace4e4', '#5ac8c8'], ['#dfb0d6', '#a5add3', '#5698b9'
 const SEQ = {crime:['#fde0ef', '#f1b6da', '#de77ae', '#c51b7d', '#8e0152'], hazard:['#e0f3f3', '#a6dcdc', '#5ac8c8', '#2a9a9a', '#155e63']};
 const tier = s => s == null ? null : s < 33.34 ? 0 : s < 66.67 ? 1 : 2;
 const RISK_WORD = ['Lower', 'Moderate', 'Higher'];
-let riskSeq = 0, riskTracts = [];
+let riskSeq = 0, riskTracts = [], riskOpenT = null;
 
 function pip(pt, geom){
   const [x, y] = pt;
@@ -3222,7 +3223,7 @@ function riskDraw(){
     const g = L.geoJSON(t.f, {pane:'risk', style});
     g.eachLayer(l => {
       const tip = `${tractLabel(t)} · crime ${t.crime == null ? '–' : Math.round(t.crime) + (t.crimeSrc === 'fbi' ? ' (est.)' : '')} · hazards ${t.hazard == null ? '–' : Math.round(t.hazard)}${t.infra && t.infra.boost >= 1 ? ' (incl. infrastructure)' : ''}${hot ? ' · ⚠ active nearby' : ''}`;
-      l.bindTooltip(tip, {sticky:true}).bindPopup(() => riskPopup(t), {maxWidth:340});
+      l.bindTooltip(tip, {sticky:true}).bindPopup(() => riskPopup(t), {maxWidth:340}).on('popupopen', () => { riskOpenT = t; });
       l.on('mouseover', () => l.setStyle({weight:3})).on('mouseout', () => l.setStyle({weight:style.weight}));
     });
     g.addTo(riskLayer);
@@ -3242,7 +3243,8 @@ async function loadRisk(){
   try {
     const days = +$('crimeDays').value;
     const srcs = sourcesInView();
-    const [feats, live, infra] = await Promise.all([riskQueryNri(), riskLive(box), riskInfra(box), ...srcs.map(s => loadSource(s, days, false))]);
+    const infraP = riskInfra(box).catch(() => ({dams:[], fac:[], perims:[]}));   // slower (floodplain and elevation checks): drawn in a second pass
+    const [feats, live] = await Promise.all([riskQueryNri(), riskLive(box), ...srcs.map(s => loadSource(s, days, false))]);
     if (my !== riskSeq) return;
     const states = [...new Set(feats.map(f => f.properties.STATEABBRV).filter(Boolean))];
     const agencies = await riskFbiAgencies(states);
@@ -3274,24 +3276,37 @@ async function loadRisk(){
       if (fr) { t.crimeSrc = 'fbi'; t.agency = ag; t.fbi = fr; t.crime = Math.max(0, Math.min(100, 50 + 35 * Math.log2(fr.ratio))); }
       else t.crime = null;
     }
+    const NONE = {dams:[], fac:[], boost:0, damBoost:0, facBoost:0, alerts:[]};
+    const status = done => {
+      const hot = tracts.filter(t => t.live.length).length, est = tracts.filter(t => t.crimeSrc === 'fbi').length, damT = tracts.filter(t => t.infra.damBoost >= 1).length, facT = tracts.filter(t => t.infra.facBoost > 0).length;
+      $('st-risk').textContent = `${tracts.length} neighborhoods scored` + (covered.length ? ` · crime from incident reports in ${covered.length}` : '') + (est ? `, city-wide estimates in ${est}` : '') + (hot ? ` · ⚠ ${hot} with active hazards nearby` : '') + (done ? (damT ? ` · ${damT} within reach of high-hazard dams` : '') + (facT ? ` · ${facT} with exposed critical facilities` : '') : ' · checking dams and critical facilities…') + ` · ${hhmm(new Date())}`;
+    };
+    // first pass: FEMA hazard + crime + live events, so the map is usable right away
+    for (const t of tracts) {
+      t.hazBase = t.p.EAL_SCORE != null && t.p.EAL_SCORE >= 0 ? +t.p.EAL_SCORE : null;
+      t.liveBase = liveFor([t.c[1], t.c[0]], live); t.live = t.liveBase.slice();
+      t.infra = NONE; t.hazard = t.hazBase;
+    }
+    riskTracts = tracts;
+    riskDraw(); status(false);
+    // second pass: dams and critical facilities (needs elevations and floodplain lookups)
+    const infra = await infraP;
+    if (my !== riskSeq) return;
     // lowest ground in each tract: center plus four points halfway to the corners that fall inside it
-    await Promise.all(tracts.map(async t => {
+    if (infra.dams.length) await Promise.all(tracts.map(async t => {
       const [w, s2, e, n] = t.box, pts = [[t.c[1], t.c[0]], ...[[w, s2], [w, n], [e, s2], [e, n]].map(([x, y]) => [(y + t.c[1]) / 2, (x + t.c[0]) / 2]).filter(([la, lo]) => pip([lo, la], t.f.geometry))];
       const v = (await Promise.all(pts.map(([la, lo]) => elevAt(la, lo)))).filter(x => x != null);
       t.elev = v.length ? Math.min(...v) : null;
     }));
     if (my !== riskSeq) return;
     for (const t of tracts) {
-      t.hazBase = t.p.EAL_SCORE != null && t.p.EAL_SCORE >= 0 ? +t.p.EAL_SCORE : null;
-      t.live = liveFor([t.c[1], t.c[0]], live);
       t.infra = infraFor(t, infra, live);
       t.hazard = t.hazBase == null ? null : Math.min(100, t.hazBase + t.infra.boost);
-      t.live.push(...t.infra.alerts);
+      t.live = t.liveBase.concat(t.infra.alerts);
     }
-    riskTracts = tracts;
-    riskDraw();
-    const hot = tracts.filter(t => t.live.length).length, est = tracts.filter(t => t.crimeSrc === 'fbi').length, damT = tracts.filter(t => t.infra.damBoost >= 1).length, facT = tracts.filter(t => t.infra.facBoost > 0).length;
-    $('st-risk').textContent = `${tracts.length} neighborhoods scored` + (covered.length ? ` · crime from incident reports in ${covered.length}` : '') + (est ? `, city-wide estimates in ${est}` : '') + (hot ? ` · ⚠ ${hot} with active hazards nearby` : '') + (damT ? ` · ${damT} within reach of high-hazard dams` : '') + (facT ? ` · ${facT} with exposed critical facilities` : '') + ` · ${hhmm(new Date())}`;
+    const open = riskOpenT && map._popup && map._popup.isOpen() ? map._popup.getLatLng() : null, openT = riskOpenT;
+    riskDraw(); status(true);
+    if (open && tracts.includes(openT)) L.popup({maxWidth:340}).setLatLng(open).setContent(riskPopup(openT)).openOn(map);   // refresh an open popup with the infrastructure details
   } catch(e) { if (my === riskSeq) $('st-risk').textContent = 'Could not score this area · ' + e.message; }
 }
 window.vwRisk = {tracts:() => riskTracts, riskInfra, elevAt, damReachKm};   // for checking the scores from the browser console
