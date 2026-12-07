@@ -597,6 +597,10 @@ $('baseMap').value = store.get('base', dark ? 'dark' : 'streets');
 $('baseMap').onchange = () => setBase($('baseMap').value);
 setBase($('baseMap').value);
 window.vwMap = map;
+// opening a popup can nudge the map so it fits; that move must not trigger a reload, which would redraw the layer and close the popup
+let popPanUntil = 0;
+map.on('popupopen', () => { popPanUntil = Date.now() + 1500; });
+const autoPanning = () => Date.now() < popPanUntil;
 map.on('moveend', () => { const c = map.wrapLatLng(map.getCenter()); store.set('view', {c:[c.lat, c.lng], z:map.getZoom()}); });
 
 /* ---------- crime (multi-city) ---------- */
@@ -974,7 +978,7 @@ $('hot').addEventListener('click', e => { const b = e.target.closest('button'); 
 $('crimeDays').onchange = () => loadCrime(false);
 $('crimeType').onchange = drawCrime;
 let crimeMoveT;
-map.on('moveend', () => { clearTimeout(crimeMoveT); crimeMoveT = setTimeout(() => { if (!$('t-crime').checked) return; const days = +$('crimeDays').value; if (sourcesInView().some(s => !(crimeData[s.id] && crimeData[s.id].days === days))) loadCrime(false); else { drawHot($('crimeType').value ? crimeRows.filter(r => r.type === $('crimeType').value) : crimeRows); if (crimeHeat._map) { tuneHeat(); crimeHeat.redraw(); } } }, 500); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(crimeMoveT); crimeMoveT = setTimeout(() => { if (!$('t-crime').checked) return; const days = +$('crimeDays').value; if (sourcesInView().some(s => !(crimeData[s.id] && crimeData[s.id].days === days))) loadCrime(false); else { drawHot($('crimeType').value ? crimeRows.filter(r => r.type === $('crimeType').value) : crimeRows); if (crimeHeat._map) { tuneHeat(); crimeHeat.redraw(); } } }, 500); });
 const PIN_ZOOM = 15;
 const TYPE_COLOR = {Person:'#a3002e', Property:'#ff3d71', Society:'#d97706', Other:'#6b7280'};
 const RANK = {Person:3, Property:2, Society:1};
@@ -1054,7 +1058,7 @@ function lrNote(t){
   const base = el.textContent.replace(/\s*·?\s*Little Rock.*$/, '').replace(/\s*·?\s*no crime feed for this area$/, '').trim();
   el.textContent = (base ? base + ' · ' : '') + t;
 }
-map.on('moveend', () => lrSync());
+map.on('moveend', () => { if (!autoPanning()) lrSync(); });
 
 /* ---------- aircraft ---------- */
 const airLayer = L.layerGroup();
@@ -1247,7 +1251,7 @@ $('t-boat').addEventListener('change', () => {
 $('boatMoving').onchange = $('boatMil').onchange = () => { boatLayer.clearLayers(); boats.clear(); boatMode = ''; loadBoats(); };
 $('airMil').onchange = () => { airLayer.clearLayers(); planes.clear(); loadAir(); };
 let boatMoveT;
-map.on('moveend', () => { clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBoats, 600); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(boatMoveT); boatMoveT = setTimeout(loadBoats, 600); });
 
 /* ---------- FBI crime rates by agency (fbi-data branch, refreshed hourly in batches from the FBI Crime Data Explorer) ---------- */
 const FBI_RAW = 'https://raw.githubusercontent.com/dkoski274/valley-watch-map/fbi-data/';
@@ -1393,7 +1397,7 @@ $('t-fbi').addEventListener('change', () => {
 $('fbiType').value = store.get('fbiType', 'v');
 $('fbiType').onchange = () => { store.set('fbiType', $('fbiType').value); drawFbi(); };
 let fbiMoveT;
-map.on('moveend', () => { clearTimeout(fbiMoveT); fbiMoveT = setTimeout(drawFbi, 300); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(fbiMoveT); fbiMoveT = setTimeout(drawFbi, 300); });
 
 /* ---------- US Census (ACS 5-year via Esri Living Atlas) ---------- */
 map.createPane('census'); map.getPane('census').style.zIndex = 310;
@@ -1549,7 +1553,7 @@ $('t-cen').addEventListener('change', () => {
 $('cenMetric').value = store.get('cenMetric', 'income');
 $('cenMetric').onchange = () => { store.set('cenMetric', $('cenMetric').value); if ($('t-cen').checked) cenDraw(); };
 let cenMoveT;
-map.on('moveend', () => { clearTimeout(cenMoveT); cenMoveT = setTimeout(loadCensus, 500); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(cenMoveT); cenMoveT = setTimeout(loadCensus, 500); });
 
 /* ---------- countries & State Department travel advisories (data/countries.json, daily) ---------- */
 map.createPane('countries'); map.getPane('countries').style.zIndex = 300;
@@ -1933,7 +1937,7 @@ $('t-sor').addEventListener('change', () => {
 $('sorRad').onchange = () => loadSor(true);
 $('sorHere').onclick = () => loadSor(true);
 let sorMoveT;
-map.on('moveend', () => { clearTimeout(sorMoveT); sorMoveT = setTimeout(() => loadSor(false), 700); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(sorMoveT); sorMoveT = setTimeout(() => loadSor(false), 700); });
 
 /* ---------- weather ---------- */
 const radarUrl = () => `https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?t=${Math.floor(Date.now()/3e5)}`;
@@ -2615,7 +2619,7 @@ async function loadInf(){
 }
 $('t-inf').addEventListener('change', () => hazToggle('inf', $('t-inf').checked, () => loadInf(), [infLayer], null));
 for (const k of Object.keys(INF)) { const el = $('inf-' + k); el.checked = store.get('inf-' + k, el.checked); el.addEventListener('change', () => { store.set('inf-' + k, el.checked); loadInf(); }); }
-map.on('moveend', () => { if (!$('t-inf').checked) return; clearTimeout(infT); infT = setTimeout(loadInf, 400); });
+map.on('moveend', () => { if (autoPanning()) return; if (!$('t-inf').checked) return; clearTimeout(infT); infT = setTimeout(loadInf, 400); });
 
 /* ---------- armed conflict (UCDP georeferenced events, refreshed daily by scripts/ucdp.py) ---------- */
 const ucdpLayer = L.layerGroup(), ucdpCanvas = L.canvas({padding:0.3, pane:'dots'});
@@ -2666,7 +2670,7 @@ $('t-ucdp').addEventListener('change', () => {
   if (on) { ucdpLayer.addTo(map); loadUcdp(); } else { map.removeLayer(ucdpLayer); $('st-ucdp').textContent = 'Off'; }
 });
 $('ucdpWin').onchange = drawUcdp; $('ucdpType').onchange = drawUcdp;
-let ucdpMoveT; map.on('moveend', () => { if (!$('t-ucdp').checked || !ucdpData) return; clearTimeout(ucdpMoveT); ucdpMoveT = setTimeout(drawUcdp, 400); });
+let ucdpMoveT; map.on('moveend', () => { if (autoPanning()) return; if (!$('t-ucdp').checked || !ucdpData) return; clearTimeout(ucdpMoveT); ucdpMoveT = setTimeout(drawUcdp, 400); });
 
 /* ---------- aurora forecast: NOAA SWPC OVATION ---------- */
 const aurLayer = L.layerGroup(), aurRender = L.canvas({padding:.3});
@@ -2961,7 +2965,7 @@ $('tfrUas').onchange = () => { store.set('tfrUas', $('tfrUas').checked); loadTfr
 
 // reload view-dependent hazard layers after panning or zooming
 let hazMoveT;
-map.on('moveend', () => { clearTimeout(hazMoveT); hazMoveT = setTimeout(() => {
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(hazMoveT); hazMoveT = setTimeout(() => {
   if ($('t-fire').checked) loadFire();
   if ($('t-aq').checked) loadAq();
   if ($('t-riv').checked) loadRiv();
@@ -3223,7 +3227,7 @@ function riskDraw(){
     const g = L.geoJSON(t.f, {pane:'risk', style});
     g.eachLayer(l => {
       const tip = `${tractLabel(t)} · crime ${t.crime == null ? '–' : Math.round(t.crime) + (t.crimeSrc === 'fbi' ? ' (est.)' : '')} · hazards ${t.hazard == null ? '–' : Math.round(t.hazard)}${t.infra && t.infra.boost >= 1 ? ' (incl. infrastructure)' : ''}${hot ? ' · ⚠ active nearby' : ''}`;
-      l.bindTooltip(tip, {sticky:true}).bindPopup(() => riskPopup(t), {maxWidth:340}).on('popupopen', () => { riskOpenT = t; });
+      l.bindTooltip(tip, {sticky:true}).bindPopup(() => riskPopup(t), {maxWidth:340, maxHeight:Math.max(260, Math.min(420, innerHeight - 160))}).on('popupopen', () => { riskOpenT = t; });
       l.on('mouseover', () => l.setStyle({weight:3})).on('mouseout', () => l.setStyle({weight:style.weight}));
     });
     g.addTo(riskLayer);
@@ -3306,7 +3310,7 @@ async function loadRisk(){
     }
     const open = riskOpenT && map._popup && map._popup.isOpen() ? map._popup.getLatLng() : null, openT = riskOpenT;
     riskDraw(); status(true);
-    if (open && tracts.includes(openT)) L.popup({maxWidth:340}).setLatLng(open).setContent(riskPopup(openT)).openOn(map);   // refresh an open popup with the infrastructure details
+    if (open && tracts.includes(openT)) L.popup({maxWidth:340, maxHeight:Math.max(260, Math.min(420, innerHeight - 160))}).setLatLng(open).setContent(riskPopup(openT)).openOn(map);   // refresh an open popup with the infrastructure details
   } catch(e) { if (my === riskSeq) $('st-risk').textContent = 'Could not score this area · ' + e.message; }
 }
 window.vwRisk = {tracts:() => riskTracts, riskInfra, elevAt, damReachKm};   // for checking the scores from the browser console
@@ -3316,7 +3320,7 @@ $('riskMode').value = store.get('riskMode', 'both');
 $('riskMode').onchange = () => { store.set('riskMode', $('riskMode').value); riskDraw(); };
 $('crimeDays').addEventListener('change', () => { if ($('t-risk').checked) loadRisk(); });
 let riskMoveT;
-map.on('moveend', () => { clearTimeout(riskMoveT); riskMoveT = setTimeout(() => { if ($('t-risk').checked) loadRisk(); }, 700); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(riskMoveT); riskMoveT = setTimeout(() => { if ($('t-risk').checked) loadRisk(); }, 700); });
 
 /* ---------- global risk: country scores (data/global_risk.json, daily) + live events + regional activity ---------- */
 map.createPane('grisk'); map.getPane('grisk').style.zIndex = 305;
@@ -3471,7 +3475,7 @@ $('t-gr').addEventListener('change', () => { hazToggle('gr', $('t-gr').checked, 
 $('grMode').value = store.get('grMode', 'overall');
 $('grMode').onchange = () => { store.set('grMode', $('grMode').value); grDraw(); };
 let grMoveT;
-map.on('moveend', () => { clearTimeout(grMoveT); grMoveT = setTimeout(grRegionSync, 600); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(grMoveT); grMoveT = setTimeout(grRegionSync, 600); });
 
 
 /* ---------- layer groups: remember which are open, show how many layers are on ---------- */
@@ -3530,7 +3534,7 @@ if (store.get('sheetUrl', '')) every('sheet', loadSheetUrl, 15 * 6e4);
 if (store.get('on-boat', true)) { $('t-boat').checked = true; $('sub-boat').hidden = false; boatLayer.addTo(map); every('boat', loadBoats, 30e3); }
 if (!$('t-wx').checked) loadWx();
 let moveT;
-map.on('moveend', () => { clearTimeout(moveT); moveT = setTimeout(() => { if ($('t-air').checked) loadAir(); }, 400); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(moveT); moveT = setTimeout(() => { if ($('t-air').checked) loadAir(); }, 400); });
 
 /* ---------- property lines & owners (county assessor parcels, live) ---------- */
 const parLayer = L.layerGroup();
@@ -3605,7 +3609,7 @@ $('t-par').addEventListener('change', () => {
 });
 $('parLabels').onchange = loadParcels;
 let parMoveT;
-map.on('moveend', () => { clearTimeout(parMoveT); parMoveT = setTimeout(loadParcels, 450); });
+map.on('moveend', () => { if (autoPanning()) return; clearTimeout(parMoveT); parMoveT = setTimeout(loadParcels, 450); });
 if (store.get('on-par', false)) { $('t-par').checked = true; $('sub-par').hidden = false; parLayer.addTo(map); loadParcels(); }
 
 
