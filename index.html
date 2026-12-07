@@ -303,7 +303,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
           <select id="ucdpType" aria-label="Kind of violence"><option value="">All kinds</option><option value="1">Between states and armed groups</option><option value="2">Between armed groups</option><option value="3">Against civilians</option></select>
         </div>
         <div class="row boatkey" id="ucdpKey"></div>
-        <p class="note">From the <a href="https://ucdp.uu.se/" target="_blank" rel="noopener">Uppsala Conflict Data Program</a>: each X is fighting or killing in one place over a day or a few, where organized violence killed at least one person, coded by researchers from news and NGO reports. Bigger X = more deaths (UCDP's best estimate). It runs about a month behind; the window counts back from UCDP's newest event, not today. Unlike the news layer above, these are checked by people, and duplicates are merged. Locations can be approximate; the popup says how precise. Updated daily.</p>
+        <p class="note">From the <a href="https://ucdp.uu.se/" target="_blank" rel="noopener">Uppsala Conflict Data Program</a>: each mark is fighting or killing in one place over a day or a few, where organized violence killed at least one person, coded by researchers from news and NGO reports. Bigger mark = more deaths (UCDP's best estimate). It runs about a month behind; the window counts back from UCDP's newest event, not today. Unlike the news layer above, these are checked by people, and duplicates are merged. Locations can be approximate; the popup says how precise. Updated daily.</p>
       </div>
     </details>
 
@@ -635,6 +635,7 @@ const SHAPE_PTS = {
   shield:[[0,-1.15],[1,-.75],[1,.05],[.65,.75],[0,1.2],[-.65,.75],[-1,.05],[-1,-.75]],
   burst:Array.from({length:16}, (_, i) => { const a = i * Math.PI / 8 - Math.PI / 2, r = i % 2 ? .55 : 1.25; return [Math.cos(a) * r, Math.sin(a) * r]; }),
   pill:[[-1.35,-.55],[1.35,-.55],[1.6,0],[1.35,.55],[-1.35,.55],[-1.6,0]],
+  plus:[[-.3,-1.45],[.3,-1.45],[.3,-.3],[1.45,-.3],[1.45,.3],[.3,.3],[.3,1.45],[-.3,1.45],[-.3,.3],[-1.45,.3],[-1.45,-.3],[-.3,-.3]],
   cross:[[-1.05,-1.35],[0,-.3],[1.05,-1.35],[1.35,-1.05],[.3,0],[1.35,1.05],[1.05,1.35],[0,.3],[-1.05,1.35],[-1.35,1.05],[-.3,0],[-1.35,-1.05]],
 };
 const SAT_PARTS = [[[-.55,-.55],[.55,-.55],[.55,.55],[-.55,.55]], [[-2.1,-.32],[-.8,-.32],[-.8,.32],[-2.1,.32]], [[.8,-.32],[2.1,-.32],[2.1,.32],[.8,.32]]];
@@ -665,7 +666,8 @@ const SWATCH = {
   house: c => `<path d="M12 1.5 22.5 10.5V22.5H1.5V10.5z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>`,
   rings: c => `<circle cx="12" cy="12" r="10.6" fill="none" stroke="${c}" stroke-width="1.8" opacity=".75"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="${c}" stroke-width="2"/><circle cx="12" cy="12" r="3.4" fill="${c}"/>`,
   flame: c => `<circle cx="12" cy="12" r="11" fill="${c}" stroke="#fff" stroke-width="1.6"/><path d="M12 5c1 2.6-1.6 3.6-1.6 6 0 1 .6 1.7 1.3 1.9-.3-1.4.8-2.3 1.6-3.2.9 1.2 2.7 2.6 2.7 4.6a4 4 0 0 1-8 0c0-2.8 2.2-4.4 4-9.3z" fill="#fff"/>`,
-  cross: c => `<path d="${SHAPE_PTS.cross.map(([x, y], i) => (i ? 'L' : 'M') + (12 + x * 8).toFixed(1) + ' ' + (12 + y * 8).toFixed(1)).join('')}z" fill="${c}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>`,
+  cross: (c, o = '#fff') => `<path d="${SHAPE_PTS.cross.map(([x, y], i) => (i ? 'L' : 'M') + (12 + x * 8).toFixed(1) + ' ' + (12 + y * 8).toFixed(1)).join('')}z" fill="${c}" stroke="${o}" stroke-width="1.3" stroke-linejoin="round"/>`,
+  plus: (c, o = '#fff') => `<path d="${SHAPE_PTS.plus.map(([x, y], i) => (i ? 'L' : 'M') + (12 + x * 7.6).toFixed(1) + ' ' + (12 + y * 7.6).toFixed(1)).join('')}z" fill="${c}" stroke="${o}" stroke-width="1.3" stroke-linejoin="round"/>`,
   pill: c => `<rect x="1" y="6.5" width="22" height="11" rx="5.5" fill="${c}" stroke="#fff" stroke-width="1.4"/>`,
   diamond: c => `<path d="M12 1.5 22.5 12 12 22.5 1.5 12z" fill="${c}" stroke="#fff" stroke-width="1.6"/>`,
   rocket: c => `<path d="M12 1.2c3.1 2.4 4.6 6 4.6 10v4.4l2.6 3.1v3.1l-4.4-1.7H9.2l-4.4 1.7v-3.1l2.6-3.1v-4.4c0-4 1.5-7.6 4.6-10z" fill="${c}" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2" fill="#fff"/>`,
@@ -2616,7 +2618,9 @@ map.on('moveend', () => { if (!$('t-inf').checked) return; clearTimeout(infT); i
 
 /* ---------- armed conflict (UCDP georeferenced events, refreshed daily by scripts/ucdp.py) ---------- */
 const ucdpLayer = L.layerGroup(), ucdpCanvas = L.canvas({padding:0.3, pane:'dots'});
-const UCDP_COL = {1:'#c92a2a', 2:'#e67700', 3:'#862e9c'}, UCDP_TYPE = {1:'State-based fighting', 2:'Fighting between armed groups', 3:'Violence against civilians'};
+// each kind gets its own shape and a contrasting color/outline, so they read apart even where colors are hard to tell
+const UCDP_STY = {1:{shape:'cross', fill:'#e03131', line:'#fff'}, 2:{shape:'plus', fill:'#ffd43b', line:'#495057'}, 3:{shape:'cross', fill:'#212529', line:'#fff'}};
+const UCDP_COL = {1:'#e03131', 2:'#ffd43b', 3:'#212529'}, UCDP_TYPE = {1:'State-based fighting', 2:'Fighting between armed groups', 3:'Violence against civilians'};
 let ucdpData = null, ucdpAt = 0;
 function ucdpPopup(e){
   const pd = ucdpData.prec || {}, deaths = e.low !== e.high ? `${e.best} (range ${e.low}–${e.high})` : `${e.best}`;
@@ -2634,7 +2638,7 @@ function drawUcdp(){
   let deaths = 0;
   for (const e of ev) {
     deaths += +e.best || 0;
-    shapeMarker([e.lat, e.lng], {shape:'cross', renderer:ucdpCanvas, pane:'dots', radius:Math.min(11, 3 + Math.sqrt(+e.best || 1) * .9), color:'#fff', weight:1, fillColor:UCDP_COL[e.t] || '#c92a2a', fillOpacity:.88})
+    shapeMarker([e.lat, e.lng], {shape:(UCDP_STY[e.t] || UCDP_STY[1]).shape, renderer:ucdpCanvas, pane:'dots', radius:Math.min(11, 3 + Math.sqrt(+e.best || 1) * .9), color:(UCDP_STY[e.t] || UCDP_STY[1]).line, weight:1.3, fillColor:(UCDP_STY[e.t] || UCDP_STY[1]).fill, fillOpacity:.95})
       .bindTooltip(`${UCDP_TYPE[e.t] || ''} · ${e.best} killed · ${e.d1}`, {direction:'top'})
       .bindPopup(() => ucdpPopup(e), {maxWidth:320}).addTo(ucdpLayer);
   }
@@ -2654,7 +2658,7 @@ async function loadUcdp(){
     drawUcdp();
   } catch(e) { $('st-ucdp').textContent = 'Could not load UCDP data · ' + e.message; }
 }
-legendRows($('ucdpKey'), [[UCDP_COL[1], 'State vs armed group'], [UCDP_COL[2], 'Armed groups'], [UCDP_COL[3], 'Against civilians']], 'cross');
+{ const k = $('ucdpKey'); k.textContent = ''; for (const [t, label] of [[1, 'Red X: state vs armed group'], [2, 'Yellow +: armed groups vs each other'], [3, 'Black X: violence against civilians']]) { const st = UCDP_STY[t], sp = document.createElement('span'); sp.insertAdjacentHTML('beforeend', `<svg width="16" height="16" viewBox="0 0 24 24" style="flex:none;overflow:visible;vertical-align:middle">${SWATCH[st.shape](st.fill, st.line)}</svg>`); sp.append(label); k.append(sp); } }
 $('t-ucdp').addEventListener('change', () => {
   const on = $('t-ucdp').checked;
   $('sub-ucdp').hidden = !on; store.set('on-ucdp', on);
