@@ -386,7 +386,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <label class="row"><input type="checkbox" id="inf-hosp"> Hospitals</label>
         <label class="row"><input type="checkbox" id="inf-dc" checked> Data centers</label>
         <div class="cenkey" id="infKey"></div>
-        <p class="note">Power plants and dams are worldwide; the rest is US only. Outside the US, power plants are from Global Energy Monitor (August 2026; operating and under construction, hollow dots are being built) and dams from Global Dam Watch. In the US: power plants (1 MW and up) and pipelines from the Energy Information Administration; transmission lines from the federal HIFLD data (zoom in; 230 kV and up until you're close); dams from the Army Corps of Engineers' National Inventory of Dams, where the hazard rating is what failure would cause downstream, not the dam's condition (zoom in for all dams; zoomed out only high-hazard dams show); wastewater plants from EPA's permit records; hospitals from HIFLD (2018). Data centers are worldwide, from OpenStreetMap (community-mapped, so coverage is uneven and some sites are missing; zoom in to region level). Drinking-water treatment plants and substations aren't published nationally, for security reasons. Tap anything for details.</p>
+        <p class="note">Power plants and dams are worldwide; the rest is US only. Outside the US, power plants are from Global Energy Monitor (August 2026; operating and under construction, hollow dots are being built) and dams from Global Dam Watch. In the US: power plants (1 MW and up) and pipelines from the Energy Information Administration; transmission lines from the federal HIFLD data (zoom in; 230 kV and up until you're close); dams from the Army Corps of Engineers' National Inventory of Dams, where the hazard rating is what failure would cause downstream, not the dam's condition (zoom in for all dams; zoomed out only high-hazard dams show); wastewater plants from EPA's permit records; hospitals from HIFLD (2018). Data centers are worldwide, from OpenStreetMap, refreshed weekly (community-mapped, so coverage is uneven and some sites are missing). Drinking-water treatment plants and substations aren't published nationally, for security reasons. Tap anything for details.</p>
       </div>
     </details>
 
@@ -2530,33 +2530,18 @@ const INF = {
       return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.NAME), {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME))}</b><span class="note">Hospital</span>` + infRows([['Type', infTitle(p.TYPE)], ['Beds', +p.BEDS > 0 ? p.BEDS : ''], ['Trauma level', p.TRAUMA && p.TRAUMA !== 'NOT AVAILABLE' ? p.TRAUMA : ''], ['Helipad', p.HELIPAD === 'Y' ? 'Yes' : ''], ['Owner', infTitle(p.OWNER)], ['Address', [infTitle(p.ADDRESS), infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')], ['Phone', p.TELEPHONE !== 'NOT AVAILABLE' ? p.TELEPHONE : '']]) + `<span class="note">Source: HIFLD, 2018. Check the hospital's own site for current services.</span></div>`, {maxWidth:300}); } },
 };
-/* data centers: OpenStreetMap via Overpass (no official public inventory exists); cached per rounded view */
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-const dcCache = new Map();
+/* data centers: OpenStreetMap (there's no official public inventory). A weekly job (scripts/datacenters.py) downloads
+   them all into data/datacenters.json, so the map just filters that file by the view: fast, and nothing to time out. */
+let dcAll = null;
 async function dcFetch(box){
-  const [w, s, e, n] = [Math.floor(box[0] * 2) / 2, Math.floor(box[1] * 2) / 2, Math.ceil(box[2] * 2) / 2, Math.ceil(box[3] * 2) / 2], key = [w, s, e, n].join(',');
-  const hit = dcCache.get(key); if (hit && Date.now() - hit.at < 36e5) return hit.feats;
-  const q = `[out:json][timeout:40];(nwr["telecom"="data_center"](${s},${w},${n},${e});nwr["building"="data_center"](${s},${w},${n},${e}););out center tags 2000;`;
-  let err;
-  for (const u of OVERPASS) {
-    try {
-      const r = await fetchT(u + '?data=' + encodeURIComponent(q), 45000, 1);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json(), seen = new Set(), feats = [];
-      for (const el of j.elements || []) {
-        const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon, t = el.tags || {};
-        if (lat == null || lon == null) continue;
-        const k = (t.name || '') + '|' + lat.toFixed(3) + ',' + lon.toFixed(3); if (seen.has(k)) continue; seen.add(k);
-        feats.push({type:'Feature', geometry:{type:'Point', coordinates:[lon, lat]}, properties:{...t, _osm:el.type + '/' + el.id}});
-      }
-      if (dcCache.size > 40) dcCache.clear();
-      dcCache.set(key, {at:Date.now(), feats}); return feats;
-    } catch(e) { err = e; }
-  }
-  throw err;
+  if (!dcAll) dcAll = fetchT('data/datacenters.json?' + Math.floor(Date.now() / 36e5), 30000).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(j => j.rows.map(([lat, lng, id, t]) => ({type:'Feature', geometry:{type:'Point', coordinates:[lng, lat]}, properties:{...t, _osm:({n:'node', w:'way', r:'relation'})[id[0]] + '/' + id.slice(1)}})))
+    .catch(e => { dcAll = null; throw e; });
+  const all = await dcAll, [w, s, e, n] = box;
+  return all.filter(f => { const [x, y] = f.geometry.coordinates; return y >= s && y <= n && (w <= e ? x >= w && x <= e : x >= w || x <= e); }).slice(0, 3000);
 }
 const dcLink = u => { u = String(u || '').trim(); if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
-INF.dc = {label:'data centers', world:true, minZoom:6, get: box => dcFetch(box),
+INF.dc = {label:'data centers', world:true, minZoom:5, get: box => dcFetch(box),
   draw: (f, ll) => { const p = f.properties, name = p.name || p.operator || 'Data center', web = dcLink(p.website || p['contact:website']);
     const addr = [[p['addr:housenumber'], p['addr:street']].filter(Boolean).join(' '), p['addr:city'], p['addr:state']].filter(Boolean).join(', ');
     return L.marker(ll, {icon:infBadge('dc', '#3b5bdb', 20), pane:'infra'}).bindTooltip(name + (p.operator && p.operator !== name ? ' · ' + p.operator : ''), {direction:'top'})
@@ -2581,6 +2566,7 @@ const INF_WORLD = {
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(name)}</b><span class="note">Dam · ${esc(p.COUNTRY || '')}</span>` + infRows([['Reservoir', p.RES_NAME], ['River', p.RIVER], ['Height', infNum(p.DAM_HGT_M, 'm')], ['Length', infNum(p.DAM_LEN_M, 'm')], ['Storage', +p.CAP_MCM > 0 ? infNum(p.CAP_MCM, 'million m³') : ''], ['Reservoir area', +p.AREA_SKM > 0 ? (+p.AREA_SKM).toFixed(1) + ' km²' : ''], ['Hydropower', +p.POWER_MW > 0 ? infNum(p.POWER_MW, 'MW') : ''], ['Main use', p.MAIN_USE], ['Built', +p.YEAR_DAM > 0 ? p.YEAR_DAM : ''], ['Near', [p.NEAR_CITY, p.ADMIN_UNIT].filter(Boolean).join(', ')]]) + `<span class="note">Source: Global Dam Watch. Outside the US there's no public hazard or condition rating, so red marks dams 60 m and taller.</span></div>`, {maxWidth:300}); } },
 };
 let infSeq = 0, infT = null;
+const infLast = {};   // last good markers per type, kept if a refresh fails
 async function loadInf(){
   if (!$('t-inf').checked) return;
   const my = ++infSeq, z = map.getZoom(), box = viewBox(0.15), inUS = map.getBounds().intersects(L.latLngBounds([[17, -180], [72, -64]]));
@@ -2590,7 +2576,7 @@ async function loadInf(){
     if (!$('inf-' + k).checked) return;
     const subs = c.world ? [c] : (inUS ? (c.multi || [c]) : []).concat(INF_WORLD[k] ? [INF_WORLD[k]] : []);
     if (!subs.length) { parts.push(`${c.label}: US only`); return; }
-    let n = 0, capped = false, zoomIn = false;
+    let n = 0, capped = false, zoomIn = false, failed = false; const mine = [];
     await Promise.all(subs.map(async m => {
       if (z < m.minZoom) { zoomIn = true; return; }
       try {
@@ -2599,10 +2585,12 @@ async function loadInf(){
         for (const f of feats) {
           if (!f.geometry) continue;
           const g = f.geometry, ll = g.type === 'Point' ? [g.coordinates[1], g.coordinates[0]] : null;
-          (m.draw || c.draw)(f, ll, m).addTo(next); n++;
+          mine.push((m.draw || c.draw)(f, ll, m)); n++;
         }
-      } catch(e) {}
+      } catch(e) { failed = true; }
     }));
+    if (failed && !n) { (infLast[k] || []).forEach(l => l.addTo(next)); parts.push(`${c.label}: couldn't refresh`); return; }
+    infLast[k] = mine; mine.forEach(l => l.addTo(next));
     parts.push(zoomIn && !n ? `zoom in for ${c.label}` : `${n.toLocaleString()}${capped ? '+' : ''} ${c.label}`);
   }));
   if (my !== infSeq) return;
