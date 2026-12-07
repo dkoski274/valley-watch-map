@@ -2995,7 +2995,13 @@ const tier = s => s == null ? null : s < 33.34 ? 0 : s < 66.67 ? 1 : 2;
 const RISK_WORD = ['Lower', 'Moderate', 'Higher'];
 let riskSeq = 0, riskTracts = [], riskOpenT = null;
 const riskOpenSecs = new Set(store.get('riskSecs', []));
-document.addEventListener('toggle', e => { const d = e.target; if (!d.matches || !d.matches('details.rsec') || d.dataset.sec === 'live') return; d.open ? riskOpenSecs.add(d.dataset.sec) : riskOpenSecs.delete(d.dataset.sec); store.set('riskSecs', [...riskOpenSecs]); popPanUntil = Date.now() + 1500; if (map._popup && map._popup.isOpen()) map._popup.update(); }, true);
+document.addEventListener('toggle', e => {
+  const d = e.target; if (!d.matches || !d.matches('details.rsec') || d.dataset.sec === 'live') return;
+  if (d.open === riskOpenSecs.has(d.dataset.sec)) return;   // already recorded (e.g. a section drawn open): nothing to do
+  d.open ? riskOpenSecs.add(d.dataset.sec) : riskOpenSecs.delete(d.dataset.sec); store.set('riskSecs', [...riskOpenSecs]);
+  // resize the open popup around its new height without rebuilding its content
+  const pp = map._popup; if (pp && pp.isOpen()) { popPanUntil = Date.now() + 1500; pp._updateLayout(); pp._updatePosition(); pp._adjustPan(); }
+}, true);
 
 function pip(pt, geom){
   const [x, y] = pt;
