@@ -179,8 +179,6 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
   <div class="body">
     <h2>Base map</h2>
     <select id="baseMap" aria-label="Base map" style="width:100%"><option value="streets">Streets</option><option value="dark">Streets (dark)</option><option value="topo">Topographic</option><option value="hybrid">Satellite with roads</option><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select>
-    <h2>Go to</h2>
-    <div class="row" id="goto"><button data-jump="43.62,-116.40,11">Treasure Valley</button><button data-jump="47.61,-122.33,12">Seattle</button><button data-jump="47.67,-122.12,13">Redmond</button><button data-jump="47.45,-122.25,10">King County</button><button data-jump="47.857,-121.975,14">Monroe</button></div>
     <h2>Layers</h2>
     <details class="lgroup" id="grp-crime">
       <summary><span>Crime &amp; safety</span><em class="gcount" data-group="crime"></em></summary>
@@ -3922,7 +3920,6 @@ $('locate').onclick = () => {
   if (!navigator.geolocation) return toast('Location not available');
   navigator.geolocation.getCurrentPosition(p => { map.flyTo([p.coords.latitude, p.coords.longitude], 14); L.circleMarker([p.coords.latitude, p.coords.longitude], {radius:7, color:'#fff', weight:3, fillColor:'#2b9bf0', fillOpacity:1}).addTo(map); }, () => toast('Location permission denied'));
 };
-$('goto').addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (!b) return; const [la, lo, z] = b.dataset.jump.split(',').map(Number); map.flyTo([la, lo], z); });
 /* desktop: collapse the panel to its title bar */
 {
   const panel = $('panel'), btn = $('collapse');
