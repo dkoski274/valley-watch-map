@@ -158,6 +158,13 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
 .lchsoon{animation:lchpulse 1.6s ease-in-out infinite;transform-origin:50% 60%}
 @media(prefers-reduced-motion:reduce){.lchsoon{animation:none}}
 .leaflet-heatmap-layer{pointer-events:none}
+.riskpop details.rsec{border-top:1px solid rgba(127,127,127,.25);margin-top:6px;padding-top:4px}
+.riskpop details.rsec>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:8px;padding:4px 0}
+.riskpop details.rsec>summary::-webkit-details-marker{display:none}
+.riskpop details.rsec>summary::before{content:'▸';font-size:11px;opacity:.6;transition:transform .15s}
+.riskpop details.rsec[open]>summary::before{transform:rotate(90deg)}
+.riskpop details.rsec>summary em{font-style:normal;margin-left:auto;opacity:.75;text-align:right}
+.riskpop details.rsec table{margin-top:2px}
 </style>
 </head>
 <body>
@@ -2987,6 +2994,8 @@ const SEQ = {crime:['#fde0ef', '#f1b6da', '#de77ae', '#c51b7d', '#8e0152'], haza
 const tier = s => s == null ? null : s < 33.34 ? 0 : s < 66.67 ? 1 : 2;
 const RISK_WORD = ['Lower', 'Moderate', 'Higher'];
 let riskSeq = 0, riskTracts = [], riskOpenT = null;
+const riskOpenSecs = new Set(store.get('riskSecs', []));
+document.addEventListener('toggle', e => { const d = e.target; if (!d.matches || !d.matches('details.rsec') || d.dataset.sec === 'live') return; d.open ? riskOpenSecs.add(d.dataset.sec) : riskOpenSecs.delete(d.dataset.sec); store.set('riskSecs', [...riskOpenSecs]); popPanUntil = Date.now() + 1500; if (map._popup && map._popup.isOpen()) map._popup.update(); }, true);
 
 function pip(pt, geom){
   const [x, y] = pt;
@@ -3188,11 +3197,20 @@ function riskPopup(t){
   const counts = Object.keys(FAC_WORD).map(k => [k, I.fac.filter(f => f.kind === k)]).filter(([, l]) => l.length).map(([k, l]) => `${l.length} ${FAC_WORD[k][l.length > 1 ? 1 : 0]}`).join(', ');
   const exposed = I.fac.filter(f => f.why.length);
   const fac = H('Critical facilities here', counts || 'None mapped in this tract') + (exposed.length ? H('Exposed', exposed.slice(0, 4).map(f => `${f.name} (${FAC_WORD[f.kind][0]}): ${f.why.join(', ')}`).join('; ') + (exposed.length > 4 ? `; +${exposed.length - 4} more` : '')) : (counts ? H('Exposed', 'None in the floodplain or near an active hazard') : ''));
-  const live = t.live && t.live.length ? `<p class="note" style="color:#c92a2a"><b>Happening nearby now</b><br>${t.live.map(esc).join('<br>')}</p>` : '<p class="note">Nothing active nearby now: no wildfires, flooding rivers, unhealthy air or strong recent earthquakes.</p>';
-  return `<div class="pp ctrypop"><b>${esc(tractLabel(t))}</b><span class="note">${esc(t.p.COUNTY || '')} County, ${esc(t.p.STATEABBRV || '')} · ${Number(t.p.POPULATION || 0).toLocaleString()} residents · ${(+t.p.AREA || 0).toFixed(1)} sq mi</span>
-    <table><tr><th colspan="2" class="cenhd">Crime</th></tr>${crime}<tr><th colspan="2" class="cenhd">Natural hazards</th></tr>${hazard}<tr><th colspan="2" class="cenhd">Critical infrastructure</th></tr>${dams}${fac}</table>${live}
-    <p class="note">Dam reach is estimated from distance, reservoir size and whether the area sits below the dam, not an official flood map. Facilities: hospitals, power plants and wastewater plants, checked against FEMA's 100-year floodplain and active fires, floods and quakes.</p>
-    <a href="https://hazards.fema.gov/nri/map" target="_blank" rel="noopener">FEMA National Risk Index (${esc(t.p.NRI_VER || '')})</a></div>`;
+  // compact: a one-line summary per section, details folded into drop-downs (the open ones are remembered)
+  const sc = v => v == null ? '–' : Math.round(v);
+  const sec = (id, title, summary, body, force) => `<details class="rsec" data-sec="${id}"${force || riskOpenSecs.has(id) ? ' open' : ''}><summary><b>${title}</b><em>${summary}</em></summary>${body}</details>`;
+  const crimeSum = t.crime == null ? 'no data' : `${sc(t.crime)}${t.crimeSrc === 'fbi' ? ' (city-wide est.)' : ''}`;
+  const hazSum = t.hazard == null ? 'not rated' : `${sc(t.hazard)}${I.boost >= 1 && t.hazBase != null ? ` (FEMA ${sc(t.hazBase)} + ${sc(t.hazard - t.hazBase)})` : ''}`;
+  const infSum = [I.dams.length ? `${I.dams.length} dam${I.dams.length > 1 ? 's' : ''} upstream` : '', I.fac.length ? `${I.fac.length} facilit${I.fac.length > 1 ? 'ies' : 'y'}` : '', exposed.length ? `${exposed.length} exposed` : ''].filter(Boolean).join(' · ') || 'none mapped';
+  const liveN = t.live ? t.live.length : 0;
+  return `<div class="pp ctrypop riskpop"><b>${esc(tractLabel(t))}</b><span class="note">${esc(t.p.COUNTY || '')} County, ${esc(t.p.STATEABBRV || '')} · ${Number(t.p.POPULATION || 0).toLocaleString()} residents · ${(+t.p.AREA || 0).toFixed(1)} sq mi</span>`
+    + (liveN ? sec('live', '⚠ Happening nearby now', `${liveN} alert${liveN > 1 ? 's' : ''}`, `<p class="note" style="color:#c92a2a">${t.live.map(esc).join('<br>')}</p>`, true) : '')
+    + sec('crime', 'Crime', crimeSum, `<table>${crime}</table>`)
+    + sec('hazard', 'Natural hazards', hazSum, `<table>${hazard}</table>`)
+    + sec('infra', 'Critical infrastructure', infSum, `<table>${dams}${fac}</table><p class="note">Dam reach is estimated from distance, reservoir size and whether the area sits below the dam, not an official flood map. Facilities: hospitals, power plants and wastewater plants, checked against FEMA's 100-year floodplain and active fires, floods and quakes.</p>`)
+    + (liveN ? '' : '<p class="note">Nothing active nearby now.</p>')
+    + `<a href="https://hazards.fema.gov/nri/map" target="_blank" rel="noopener">FEMA National Risk Index (${esc(t.p.NRI_VER || '')})</a></div>`;
 }
 
 function riskColor(t, mode){
