@@ -1320,6 +1320,8 @@ async function drawFbi(){
   if (!fbiIdx || !$('t-fbi').checked) return;
   const my = ++fbiSeq;
   const zoomedOut = map.getZoom() < FBI_DETAIL_ZOOM;
+  // shields shrink as you zoom out so a whole region doesn't turn into one pile of overlapping shields
+  const z0 = map.getZoom(), fbiCap = z0 <= 4 ? 5 : z0 <= 5 ? 6.5 : z0 <= 6 ? 8.5 : z0 <= 7 ? 12 : 22, fbiMin = z0 <= 5 ? 2.5 : zoomedOut ? 3.5 : 5;
   let list;
   if (zoomedOut) {
     if (!fbiBig) { try { fbiBig = (await (await fetch(FBI_RAW + 'big.json' + fbiBust())).json()).agencies || []; } catch(e) { fbiBig = []; } }
@@ -1340,7 +1342,7 @@ async function drawFbi(){
     const k = a.lat.toFixed(3) + ',' + a.lng.toFixed(3);
     const nth = seen[k] = (seen[k] || 0) + 1;
     const off = nth > 1 ? [Math.cos(nth * 2.1) * 0.012 * Math.ceil(nth / 6), Math.sin(nth * 2.1) * 0.016 * Math.ceil(nth / 6)] : [0, 0];
-    const r = Math.max(zoomedOut ? 3.5 : 5, Math.min(22, (zoomedOut ? 1 : 4) + Math.sqrt(a.pop) / 40));
+    const r = Math.max(fbiMin, Math.min(fbiCap, (zoomedOut ? 1 : 4) + Math.sqrt(a.pop) / (z0 <= 6 ? 80 : 40)));
     const m = shapeMarker([a.lat + off[0], a.lng + off[1]], {shape:'shield', radius:r, color:'#fff', weight:1.2, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? .9 : .5});
     m.bindTooltip(`${a.name}, ${a.state}: ${s.rate == null || s.months < 6 ? 'not enough months reported' : Math.round(s.rate).toLocaleString() + ' per 100,000'}`, {direction:'top', opacity:.9});
     m.bindPopup(() => fbiPopup(a), {maxWidth:320});
