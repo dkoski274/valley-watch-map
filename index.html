@@ -940,94 +940,6 @@ function crimeMode(){
 }
 map.on('zoomend moveend', () => { if (map.getZoom() >= PIN_ZOOM || map.hasLayer(crimeDots)) crimeMode(); });
 
-/* ---------- critical infrastructure (US): EIA, HIFLD, USACE NID, EPA ---------- */
-const FEDDATA = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/';
-map.createPane('infra'); map.getPane('infra').style.zIndex = 330;
-const infRender = L.svg({pane:'infra'}), infLayer = L.layerGroup();
-const INF_SRC = {Coal:'#495057', 'Natural Gas':'#f08c00', Nuclear:'#e03131', Hydroelectric:'#1c7ed6', Wind:'#20c997', Solar:'#fab005', Petroleum:'#862e9c', Biomass:'#5c940d', Geothermal:'#d9480f', Batteries:'#3bc9db', Other:'#868e96'};
-const infSrcCol = s => { s = String(s || ''); for (const k in INF_SRC) if (s.toLowerCase().includes(k.toLowerCase().split(' ')[0])) return INF_SRC[k]; return INF_SRC.Other; };
-const INF_HAZ = {High:'#e03131', Significant:'#f08c00', Low:'#868e96', Undetermined:'#adb5bd'};
-const infRows = rows => '<table>' + rows.filter(([, v]) => v !== '' && v != null && v !== 'null').map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('') + '</table>';
-const infNum = (v, u) => v == null || v === '' || isNaN(+v) ? '' : (+v).toLocaleString(undefined, {maximumFractionDigits:0}) + (u ? ' ' + u : '');
-const infDate = v => v ? new Date(v).toLocaleDateString([], {year:'numeric', month:'short', day:'numeric'}) : '';
-const infTitle = s => titleCase(String(s || '').toLowerCase());
-const INF = {
-  power: {label:'power plants', url:FEDDATA + 'Power_Plants_in_the_US/FeatureServer/0', minZoom:5,
-    where: z => z < 8 ? 'Total_MW >= 100' : z < 10 ? 'Total_MW >= 5' : '1=1',
-    fields:'Plant_Name,Utility_Na,PrimSource,tech_desc,Total_MW,City,County,State,sector_nam,Period',
-    draw: (f, ll) => { const p = f.properties, mw = +p.Total_MW || 0, col = infSrcCol(p.PrimSource);
-      return L.circleMarker(ll, {renderer:infRender, pane:'infra', radius:Math.max(4, Math.min(14, 3 + Math.sqrt(mw) / 4)), color:'#fff', weight:1, fillColor:col, fillOpacity:.9})
-        .bindTooltip(`${p.Plant_Name} · ${infNum(mw, 'MW')}`, {direction:'top'})
-        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(p.Plant_Name)}</b><span class="note">Power plant</span>` + infRows([['Main source', infTitle(p.PrimSource)], ['Technology', p.tech_desc], ['Capacity', infNum(mw, 'MW')], ['Operator', p.Utility_Na], ['Sector', p.sector_nam], ['Location', [p.City, p.State].filter(Boolean).join(', ')], ['Data as of', p.Period]]) + `<span class="note">Source: EIA</span></div>`, {maxWidth:300}); } },
-  lines: {label:'line segments', url:FEDDATA + 'US_Electric_Power_Transmission_Lines/FeatureServer/0', minZoom:8,
-    where: z => z < 11 ? 'VOLTAGE >= 230' : '1=1', fields:'OWNER,VOLTAGE,VOLT_CLASS,STATUS,TYPE,SUB_1,SUB_2',
-    draw: f => { const p = f.properties, v = +p.VOLTAGE || 0, col = v >= 500 ? '#c2255c' : v >= 345 ? '#e8590c' : v >= 230 ? '#f59f00' : '#adb5bd';
-      return L.geoJSON(f, {renderer:infRender, pane:'infra', style:{color:col, weight:v >= 345 ? 3 : 2, opacity:.85}})
-        .bindTooltip(`${v > 0 ? v + ' kV' : p.VOLT_CLASS || 'Transmission line'}`, {sticky:true})
-        .bindPopup(() => `<div class="pp ctrypop"><b>${v > 0 ? v + ' kV' : esc(p.VOLT_CLASS || '')} transmission line</b>` + infRows([['Voltage class', p.VOLT_CLASS], ['Owner', infTitle(p.OWNER)], ['Status', infTitle(p.STATUS)], ['Type', infTitle(p.TYPE)], ['Between', [p.SUB_1, p.SUB_2].filter(x => x && !/NOT AVAILABLE|UNKNOWN/i.test(x)).map(infTitle).join(' ↔ ')]]) + `<span class="note">Source: HIFLD</span></div>`, {maxWidth:300}); } },
-  dams: {label:'dams', url:FEDDATA + 'NID_v1/FeatureServer/0', minZoom:6,
-    where: z => z < 10 ? "HAZARD_POTENTIAL = 'High'" : '1=1',
-    fields:'NAME,RIVER_OR_STREAM,CITY,STATE,PRIMARY_OWNER_TYPE,PRIMARY_PURPOSE,PRIMARY_DAM_TYPE,NID_HEIGHT,DAM_LENGTH,NID_STORAGE,YEAR_COMPLETED,HAZARD_POTENTIAL,CONDITION_ASSESSMENT,CONDITION_ASSESS_DATE,LAST_INSPECTION_DATE,EAP_PREPARED,OPERATIONAL_STATUS,NIDID',
-    draw: (f, ll) => { const p = f.properties, col = INF_HAZ[p.HAZARD_POTENTIAL] || INF_HAZ.Undetermined;
-      const icon = L.divIcon({className:'', iconSize:[14, 14], iconAnchor:[7, 7], html:`<svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1 13 13H1Z" fill="${col}" stroke="#fff" stroke-width="1.2"/></svg>`});
-      return L.marker(ll, {icon, pane:'infra'}).bindTooltip(`${infTitle(p.NAME) || 'Dam'} · ${p.HAZARD_POTENTIAL || ''} hazard`, {direction:'top'})
-        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME) || 'Dam')}</b><span class="note">Dam · ${esc(p.NIDID || '')}</span>` + infRows([['River', infTitle(p.RIVER_OR_STREAM)], ['Hazard potential', p.HAZARD_POTENTIAL ? p.HAZARD_POTENTIAL + ' (what failure would cause downstream)' : ''], ['Condition', p.CONDITION_ASSESSMENT ? p.CONDITION_ASSESSMENT + (p.CONDITION_ASSESS_DATE ? ` (${infDate(p.CONDITION_ASSESS_DATE)})` : '') : ''], ['Last inspected', infDate(p.LAST_INSPECTION_DATE)], ['Emergency action plan', p.EAP_PREPARED], ['Height', infNum(p.NID_HEIGHT, 'ft')], ['Length', infNum(p.DAM_LENGTH, 'ft')], ['Storage', infNum(p.NID_STORAGE, 'acre-ft')], ['Purpose', p.PRIMARY_PURPOSE], ['Type', p.PRIMARY_DAM_TYPE], ['Owner', p.PRIMARY_OWNER_TYPE], ['Completed', p.YEAR_COMPLETED], ['Status', p.OPERATIONAL_STATUS], ['Near', [infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')]]) + `<a href="https://nid.sec.usace.army.mil/" target="_blank" rel="noopener">National Inventory of Dams</a></div>`, {maxWidth:300}); } },
-  ww: {label:'wastewater plants', url:'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/FRS_Wastewater/FeatureServer/0', minZoom:8,
-    where: z => z < 10 ? "CWP_MAJOR_MINOR_STATUS = 'Major'" : '1=1',
-    fields:'CWP_NAME,CWP_CITY,CWP_STATE,CWP_MAJOR_MINOR_STATUS,CWP_FACILITY_TYPE_DESC,NPDES_ID,CWP_PERMIT_STATUS_DESC,CWP_CURRENT_VIOL,CWP_CURRENT_SNC_STATUS,CWP_LAST_INSPECTION,STATE_WATER_BODY_NAME',
-    draw: (f, ll) => { const p = f.properties, major = p.CWP_MAJOR_MINOR_STATUS === 'Major';
-      const icon = L.divIcon({className:'', iconSize:[13, 13], iconAnchor:[6.5, 6.5], html:`<svg width="13" height="13" viewBox="0 0 13 13"><rect x="1" y="1" width="11" height="11" rx="2" fill="#0b7285" stroke="#fff" stroke-width="1.2" opacity="${major ? 1 : .75}"/></svg>`});
-      return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.CWP_NAME), {direction:'top'})
-        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.CWP_NAME))}</b><span class="note">Wastewater treatment · permit ${esc(p.NPDES_ID || '')}</span>` + infRows([['Size', major ? 'Major (1 million gallons a day or more)' : 'Minor'], ['Facility', p.CWP_FACILITY_TYPE_DESC], ['Discharges to', infTitle(p.STATE_WATER_BODY_NAME)], ['Permit', p.CWP_PERMIT_STATUS_DESC], ['Current violation', p.CWP_CURRENT_VIOL], ['Last inspection', p.CWP_LAST_INSPECTION], ['City', [infTitle(p.CWP_CITY), p.CWP_STATE].filter(Boolean).join(', ')]]) + (p.NPDES_ID ? `<a href="https://echo.epa.gov/detailed-facility-report?fid=${encodeURIComponent(p.NPDES_ID)}" target="_blank" rel="noopener">EPA facility report</a>` : '') + `</div>`, {maxWidth:300}); } },
-  pipes: {label:'pipeline segments', multi:[
-      {url:FEDDATA + 'Natural_Gas_Interstate_and_Intrastate_Pipelines_1/FeatureServer/0', minZoom:7, kind:'Natural gas', col:'#f08c00', fields:'TYPEPIPE,Operator,Status'},
-      {url:FEDDATA + 'Petroleum_Products_Pipelines_1/FeatureServer/0', minZoom:4, kind:'Petroleum products', col:'#862e9c', fields:'Opername,Pipename'},
-      {url:FEDDATA + 'Crude_Oil_Trunk_Pipelines_1/FeatureServer/0', minZoom:4, kind:'Crude oil', col:'#212529', fields:'Opername,Pipename'}],
-    draw: (f, ll, m) => { const p = f.properties;
-      return L.geoJSON(f, {renderer:infRender, pane:'infra', style:{color:m.col, weight:2.5, opacity:.8, dashArray:'6 4'}})
-        .bindTooltip(`${m.kind} pipeline`, {sticky:true})
-        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(m.kind)} pipeline</b>` + infRows([['Name', p.Pipename], ['Operator', p.Operator || p.Opername], ['Type', infTitle(p.TYPEPIPE)], ['Status', p.Status]]) + `<span class="note">Source: EIA. Lines are approximate routes.</span></div>`, {maxWidth:300}); } },
-  hosp: {label:'hospitals', url:FEDDATA + 'Hospitals/FeatureServer/0', minZoom:8, where: () => "STATUS = 'OPEN'",
-    fields:'NAME,ADDRESS,CITY,STATE,TELEPHONE,TYPE,BEDS,TRAUMA,HELIPAD,OWNER,WEBSITE',
-    draw: (f, ll) => { const p = f.properties;
-      const icon = L.divIcon({className:'', iconSize:[15, 15], iconAnchor:[7.5, 7.5], html:'<svg width="15" height="15" viewBox="0 0 15 15"><rect x="1" y="1" width="13" height="13" rx="3" fill="#e03131" stroke="#fff" stroke-width="1.2"/><path d="M7.5 4v7M4 7.5h7" stroke="#fff" stroke-width="2"/></svg>'});
-      return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.NAME), {direction:'top'})
-        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME))}</b><span class="note">Hospital</span>` + infRows([['Type', infTitle(p.TYPE)], ['Beds', +p.BEDS > 0 ? p.BEDS : ''], ['Trauma level', p.TRAUMA && p.TRAUMA !== 'NOT AVAILABLE' ? p.TRAUMA : ''], ['Helipad', p.HELIPAD === 'Y' ? 'Yes' : ''], ['Owner', infTitle(p.OWNER)], ['Address', [infTitle(p.ADDRESS), infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')], ['Phone', p.TELEPHONE !== 'NOT AVAILABLE' ? p.TELEPHONE : '']]) + `<span class="note">Source: HIFLD, 2018. Check the hospital's own site for current services.</span></div>`, {maxWidth:300}); } },
-};
-let infSeq = 0, infT = null;
-async function loadInf(){
-  if (!$('t-inf').checked) return;
-  const my = ++infSeq, z = map.getZoom(), box = viewBox(0.15), US = L.latLngBounds([[17, -180], [72, -64]]);
-  if (!map.getBounds().intersects(US)) { infLayer.clearLayers(); $('st-inf').textContent = 'US only'; return; }
-  $('st-inf').textContent = 'Loading…';
-  const parts = [], next = L.layerGroup();
-  await Promise.all(Object.entries(INF).map(async ([k, c]) => {
-    if (!$('inf-' + k).checked) return;
-    const subs = c.multi || [c];
-    let n = 0, capped = false, zoomIn = false;
-    await Promise.all(subs.map(async m => {
-      if (z < m.minZoom) { zoomIn = true; return; }
-      try {
-        const feats = await agol(m.url, {...envParams(box), where:(m.where || c.where || (() => '1=1'))(z), outFields:m.fields || c.fields, resultRecordCount:2000, maxAllowableOffset:z < 10 ? 0.001 : 0.0001});
-        if (feats.length >= 2000) capped = true;
-        for (const f of feats) {
-          if (!f.geometry) continue;
-          const g = f.geometry, ll = g.type === 'Point' ? [g.coordinates[1], g.coordinates[0]] : null;
-          c.draw(f, ll, m).addTo(next); n++;
-        }
-      } catch(e) {}
-    }));
-    parts.push(zoomIn && !n ? `zoom in for ${c.label}` : `${n.toLocaleString()}${capped ? '+' : ''} ${c.label}`);
-  }));
-  if (my !== infSeq) return;
-  infLayer.clearLayers(); next.eachLayer(l => infLayer.addLayer(l));
-  $('st-inf').textContent = parts.length ? parts.join(' · ') : 'Pick something to show';
-}
-legendRows($('infKey'), [['#f08c00', 'Power plant (by fuel, sized by capacity)'], ['#e03131', 'Dam: high hazard ▲'], ['#f08c00', 'Dam: significant hazard ▲'], ['#0b7285', 'Wastewater plant ■'], ['#c2255c', 'Transmission 500 kV+'], ['#e03131', 'Hospital']], true);
-$('t-inf').addEventListener('change', () => hazToggle('inf', $('t-inf').checked, () => loadInf(), [infLayer], null));
-for (const k of Object.keys(INF)) { const el = $('inf-' + k); el.checked = store.get('inf-' + k, el.checked); el.addEventListener('change', () => { store.set('inf-' + k, el.checked); loadInf(); }); }
-map.on('moveend', () => { if (!$('t-inf').checked) return; clearTimeout(infT); infT = setTimeout(loadInf, 400); });
-
 /* ---------- Little Rock: districts, not points ----------
    LRPD publishes no incident data, only a weekly PDF of year-to-date Part I counts per patrol district
    (scripts/lr_crime.py turns it into data/littlerock.json). Districts are shaded by those counts. */
@@ -2478,6 +2390,94 @@ $('t-sat').addEventListener('change', () => { if ($('t-sat').checked) { passKey 
 let passTimer = 0;
 map.on('moveend', () => { if (!$('t-sat').checked) return; clearTimeout(passTimer); passTimer = setTimeout(loadPasses, 800); });
 setInterval(() => { if ($('t-sat').checked && !document.hidden) { passKey = ''; loadPasses(); } }, 30 * 6e4);
+
+/* ---------- critical infrastructure (US): EIA, HIFLD, USACE NID, EPA ---------- */
+const FEDDATA = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/';
+map.createPane('infra'); map.getPane('infra').style.zIndex = 330;
+const infRender = L.svg({pane:'infra'}), infLayer = L.layerGroup();
+const INF_SRC = {Coal:'#495057', 'Natural Gas':'#f08c00', Nuclear:'#e03131', Hydroelectric:'#1c7ed6', Wind:'#20c997', Solar:'#fab005', Petroleum:'#862e9c', Biomass:'#5c940d', Geothermal:'#d9480f', Batteries:'#3bc9db', Other:'#868e96'};
+const infSrcCol = s => { s = String(s || ''); for (const k in INF_SRC) if (s.toLowerCase().includes(k.toLowerCase().split(' ')[0])) return INF_SRC[k]; return INF_SRC.Other; };
+const INF_HAZ = {High:'#e03131', Significant:'#f08c00', Low:'#868e96', Undetermined:'#adb5bd'};
+const infRows = rows => '<table>' + rows.filter(([, v]) => v !== '' && v != null && v !== 'null').map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('') + '</table>';
+const infNum = (v, u) => v == null || v === '' || isNaN(+v) ? '' : (+v).toLocaleString(undefined, {maximumFractionDigits:0}) + (u ? ' ' + u : '');
+const infDate = v => v ? new Date(v).toLocaleDateString([], {year:'numeric', month:'short', day:'numeric'}) : '';
+const infTitle = s => titleCase(String(s || '').toLowerCase());
+const INF = {
+  power: {label:'power plants', url:FEDDATA + 'Power_Plants_in_the_US/FeatureServer/0', minZoom:5,
+    where: z => z < 8 ? 'Total_MW >= 100' : z < 10 ? 'Total_MW >= 5' : '1=1',
+    fields:'Plant_Name,Utility_Na,PrimSource,tech_desc,Total_MW,City,County,State,sector_nam,Period',
+    draw: (f, ll) => { const p = f.properties, mw = +p.Total_MW || 0, col = infSrcCol(p.PrimSource);
+      return L.circleMarker(ll, {renderer:infRender, pane:'infra', radius:Math.max(4, Math.min(14, 3 + Math.sqrt(mw) / 4)), color:'#fff', weight:1, fillColor:col, fillOpacity:.9})
+        .bindTooltip(`${p.Plant_Name} · ${infNum(mw, 'MW')}`, {direction:'top'})
+        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(p.Plant_Name)}</b><span class="note">Power plant</span>` + infRows([['Main source', infTitle(p.PrimSource)], ['Technology', p.tech_desc], ['Capacity', infNum(mw, 'MW')], ['Operator', p.Utility_Na], ['Sector', p.sector_nam], ['Location', [p.City, p.State].filter(Boolean).join(', ')], ['Data as of', p.Period]]) + `<span class="note">Source: EIA</span></div>`, {maxWidth:300}); } },
+  lines: {label:'line segments', url:FEDDATA + 'US_Electric_Power_Transmission_Lines/FeatureServer/0', minZoom:8,
+    where: z => z < 11 ? 'VOLTAGE >= 230' : '1=1', fields:'OWNER,VOLTAGE,VOLT_CLASS,STATUS,TYPE,SUB_1,SUB_2',
+    draw: f => { const p = f.properties, v = +p.VOLTAGE || 0, col = v >= 500 ? '#c2255c' : v >= 345 ? '#e8590c' : v >= 230 ? '#f59f00' : '#adb5bd';
+      return L.geoJSON(f, {renderer:infRender, pane:'infra', style:{color:col, weight:v >= 345 ? 3 : 2, opacity:.85}})
+        .bindTooltip(`${v > 0 ? v + ' kV' : p.VOLT_CLASS || 'Transmission line'}`, {sticky:true})
+        .bindPopup(() => `<div class="pp ctrypop"><b>${v > 0 ? v + ' kV' : esc(p.VOLT_CLASS || '')} transmission line</b>` + infRows([['Voltage class', p.VOLT_CLASS], ['Owner', infTitle(p.OWNER)], ['Status', infTitle(p.STATUS)], ['Type', infTitle(p.TYPE)], ['Between', [p.SUB_1, p.SUB_2].filter(x => x && !/NOT AVAILABLE|UNKNOWN/i.test(x)).map(infTitle).join(' ↔ ')]]) + `<span class="note">Source: HIFLD</span></div>`, {maxWidth:300}); } },
+  dams: {label:'dams', url:FEDDATA + 'NID_v1/FeatureServer/0', minZoom:6,
+    where: z => z < 10 ? "HAZARD_POTENTIAL = 'High'" : '1=1',
+    fields:'NAME,RIVER_OR_STREAM,CITY,STATE,PRIMARY_OWNER_TYPE,PRIMARY_PURPOSE,PRIMARY_DAM_TYPE,NID_HEIGHT,DAM_LENGTH,NID_STORAGE,YEAR_COMPLETED,HAZARD_POTENTIAL,CONDITION_ASSESSMENT,CONDITION_ASSESS_DATE,LAST_INSPECTION_DATE,EAP_PREPARED,OPERATIONAL_STATUS,NIDID',
+    draw: (f, ll) => { const p = f.properties, col = INF_HAZ[p.HAZARD_POTENTIAL] || INF_HAZ.Undetermined;
+      const icon = L.divIcon({className:'', iconSize:[14, 14], iconAnchor:[7, 7], html:`<svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1 13 13H1Z" fill="${col}" stroke="#fff" stroke-width="1.2"/></svg>`});
+      return L.marker(ll, {icon, pane:'infra'}).bindTooltip(`${infTitle(p.NAME) || 'Dam'} · ${p.HAZARD_POTENTIAL || ''} hazard`, {direction:'top'})
+        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME) || 'Dam')}</b><span class="note">Dam · ${esc(p.NIDID || '')}</span>` + infRows([['River', infTitle(p.RIVER_OR_STREAM)], ['Hazard potential', p.HAZARD_POTENTIAL ? p.HAZARD_POTENTIAL + ' (what failure would cause downstream)' : ''], ['Condition', p.CONDITION_ASSESSMENT ? p.CONDITION_ASSESSMENT + (p.CONDITION_ASSESS_DATE ? ` (${infDate(p.CONDITION_ASSESS_DATE)})` : '') : ''], ['Last inspected', infDate(p.LAST_INSPECTION_DATE)], ['Emergency action plan', p.EAP_PREPARED], ['Height', infNum(p.NID_HEIGHT, 'ft')], ['Length', infNum(p.DAM_LENGTH, 'ft')], ['Storage', infNum(p.NID_STORAGE, 'acre-ft')], ['Purpose', p.PRIMARY_PURPOSE], ['Type', p.PRIMARY_DAM_TYPE], ['Owner', p.PRIMARY_OWNER_TYPE], ['Completed', p.YEAR_COMPLETED], ['Status', p.OPERATIONAL_STATUS], ['Near', [infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')]]) + `<a href="https://nid.sec.usace.army.mil/" target="_blank" rel="noopener">National Inventory of Dams</a></div>`, {maxWidth:300}); } },
+  ww: {label:'wastewater plants', url:'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/FRS_Wastewater/FeatureServer/0', minZoom:8,
+    where: z => z < 10 ? "CWP_MAJOR_MINOR_STATUS = 'Major'" : '1=1',
+    fields:'CWP_NAME,CWP_CITY,CWP_STATE,CWP_MAJOR_MINOR_STATUS,CWP_FACILITY_TYPE_DESC,NPDES_ID,CWP_PERMIT_STATUS_DESC,CWP_CURRENT_VIOL,CWP_CURRENT_SNC_STATUS,CWP_LAST_INSPECTION,STATE_WATER_BODY_NAME',
+    draw: (f, ll) => { const p = f.properties, major = p.CWP_MAJOR_MINOR_STATUS === 'Major';
+      const icon = L.divIcon({className:'', iconSize:[13, 13], iconAnchor:[6.5, 6.5], html:`<svg width="13" height="13" viewBox="0 0 13 13"><rect x="1" y="1" width="11" height="11" rx="2" fill="#0b7285" stroke="#fff" stroke-width="1.2" opacity="${major ? 1 : .75}"/></svg>`});
+      return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.CWP_NAME), {direction:'top'})
+        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.CWP_NAME))}</b><span class="note">Wastewater treatment · permit ${esc(p.NPDES_ID || '')}</span>` + infRows([['Size', major ? 'Major (1 million gallons a day or more)' : 'Minor'], ['Facility', p.CWP_FACILITY_TYPE_DESC], ['Discharges to', infTitle(p.STATE_WATER_BODY_NAME)], ['Permit', p.CWP_PERMIT_STATUS_DESC], ['Current violation', p.CWP_CURRENT_VIOL], ['Last inspection', p.CWP_LAST_INSPECTION], ['City', [infTitle(p.CWP_CITY), p.CWP_STATE].filter(Boolean).join(', ')]]) + (p.NPDES_ID ? `<a href="https://echo.epa.gov/detailed-facility-report?fid=${encodeURIComponent(p.NPDES_ID)}" target="_blank" rel="noopener">EPA facility report</a>` : '') + `</div>`, {maxWidth:300}); } },
+  pipes: {label:'pipeline segments', multi:[
+      {url:FEDDATA + 'Natural_Gas_Interstate_and_Intrastate_Pipelines_1/FeatureServer/0', minZoom:7, kind:'Natural gas', col:'#f08c00', fields:'TYPEPIPE,Operator,Status'},
+      {url:FEDDATA + 'Petroleum_Products_Pipelines_1/FeatureServer/0', minZoom:4, kind:'Petroleum products', col:'#862e9c', fields:'Opername,Pipename'},
+      {url:FEDDATA + 'Crude_Oil_Trunk_Pipelines_1/FeatureServer/0', minZoom:4, kind:'Crude oil', col:'#212529', fields:'Opername,Pipename'}],
+    draw: (f, ll, m) => { const p = f.properties;
+      return L.geoJSON(f, {renderer:infRender, pane:'infra', style:{color:m.col, weight:2.5, opacity:.8, dashArray:'6 4'}})
+        .bindTooltip(`${m.kind} pipeline`, {sticky:true})
+        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(m.kind)} pipeline</b>` + infRows([['Name', p.Pipename], ['Operator', p.Operator || p.Opername], ['Type', infTitle(p.TYPEPIPE)], ['Status', p.Status]]) + `<span class="note">Source: EIA. Lines are approximate routes.</span></div>`, {maxWidth:300}); } },
+  hosp: {label:'hospitals', url:FEDDATA + 'Hospitals/FeatureServer/0', minZoom:8, where: () => "STATUS = 'OPEN'",
+    fields:'NAME,ADDRESS,CITY,STATE,TELEPHONE,TYPE,BEDS,TRAUMA,HELIPAD,OWNER,WEBSITE',
+    draw: (f, ll) => { const p = f.properties;
+      const icon = L.divIcon({className:'', iconSize:[15, 15], iconAnchor:[7.5, 7.5], html:'<svg width="15" height="15" viewBox="0 0 15 15"><rect x="1" y="1" width="13" height="13" rx="3" fill="#e03131" stroke="#fff" stroke-width="1.2"/><path d="M7.5 4v7M4 7.5h7" stroke="#fff" stroke-width="2"/></svg>'});
+      return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.NAME), {direction:'top'})
+        .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME))}</b><span class="note">Hospital</span>` + infRows([['Type', infTitle(p.TYPE)], ['Beds', +p.BEDS > 0 ? p.BEDS : ''], ['Trauma level', p.TRAUMA && p.TRAUMA !== 'NOT AVAILABLE' ? p.TRAUMA : ''], ['Helipad', p.HELIPAD === 'Y' ? 'Yes' : ''], ['Owner', infTitle(p.OWNER)], ['Address', [infTitle(p.ADDRESS), infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')], ['Phone', p.TELEPHONE !== 'NOT AVAILABLE' ? p.TELEPHONE : '']]) + `<span class="note">Source: HIFLD, 2018. Check the hospital's own site for current services.</span></div>`, {maxWidth:300}); } },
+};
+let infSeq = 0, infT = null;
+async function loadInf(){
+  if (!$('t-inf').checked) return;
+  const my = ++infSeq, z = map.getZoom(), box = viewBox(0.15), US = L.latLngBounds([[17, -180], [72, -64]]);
+  if (!map.getBounds().intersects(US)) { infLayer.clearLayers(); $('st-inf').textContent = 'US only'; return; }
+  $('st-inf').textContent = 'Loading…';
+  const parts = [], next = L.layerGroup();
+  await Promise.all(Object.entries(INF).map(async ([k, c]) => {
+    if (!$('inf-' + k).checked) return;
+    const subs = c.multi || [c];
+    let n = 0, capped = false, zoomIn = false;
+    await Promise.all(subs.map(async m => {
+      if (z < m.minZoom) { zoomIn = true; return; }
+      try {
+        const feats = await agol(m.url, {...envParams(box), where:(m.where || c.where || (() => '1=1'))(z), outFields:m.fields || c.fields, resultRecordCount:2000, maxAllowableOffset:z < 10 ? 0.001 : 0.0001});
+        if (feats.length >= 2000) capped = true;
+        for (const f of feats) {
+          if (!f.geometry) continue;
+          const g = f.geometry, ll = g.type === 'Point' ? [g.coordinates[1], g.coordinates[0]] : null;
+          c.draw(f, ll, m).addTo(next); n++;
+        }
+      } catch(e) {}
+    }));
+    parts.push(zoomIn && !n ? `zoom in for ${c.label}` : `${n.toLocaleString()}${capped ? '+' : ''} ${c.label}`);
+  }));
+  if (my !== infSeq) return;
+  infLayer.clearLayers(); next.eachLayer(l => infLayer.addLayer(l));
+  $('st-inf').textContent = parts.length ? parts.join(' · ') : 'Pick something to show';
+}
+legendRows($('infKey'), [['#f08c00', 'Power plant (by fuel, sized by capacity)'], ['#e03131', 'Dam: high hazard ▲'], ['#f08c00', 'Dam: significant hazard ▲'], ['#0b7285', 'Wastewater plant ■'], ['#c2255c', 'Transmission 500 kV+'], ['#e03131', 'Hospital']], true);
+$('t-inf').addEventListener('change', () => hazToggle('inf', $('t-inf').checked, () => loadInf(), [infLayer], null));
+for (const k of Object.keys(INF)) { const el = $('inf-' + k); el.checked = store.get('inf-' + k, el.checked); el.addEventListener('change', () => { store.set('inf-' + k, el.checked); loadInf(); }); }
+map.on('moveend', () => { if (!$('t-inf').checked) return; clearTimeout(infT); infT = setTimeout(loadInf, 400); });
 
 /* ---------- aurora forecast: NOAA SWPC OVATION ---------- */
 const aurLayer = L.layerGroup(), aurRender = L.canvas({padding:.3});
