@@ -3205,6 +3205,7 @@ async function loadRisk(){
     $('st-risk').textContent = `${tracts.length} neighborhoods scored` + (covered.length ? ` · crime from incident reports in ${covered.length}` : '') + (est ? `, city-wide estimates in ${est}` : '') + (hot ? ` · ⚠ ${hot} with active hazards nearby` : '') + (damT ? ` · ${damT} within reach of high-hazard dams` : '') + (facT ? ` · ${facT} with exposed critical facilities` : '') + ` · ${hhmm(new Date())}`;
   } catch(e) { if (my === riskSeq) $('st-risk').textContent = 'Could not score this area · ' + e.message; }
 }
+window.vwRisk = {tracts:() => riskTracts, riskInfra, elevAt, damReachKm};   // for checking the scores from the browser console
 $('riskTop').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), Math.max(map.getZoom(), 13)); });
 $('t-risk').addEventListener('change', () => hazToggle('risk', $('t-risk').checked, () => every('risk', loadRisk, 15 * 6e4), [riskLayer], 'risk'));
 $('riskMode').value = store.get('riskMode', 'both');
