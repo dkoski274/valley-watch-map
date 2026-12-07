@@ -2402,12 +2402,23 @@ const infRows = rows => '<table>' + rows.filter(([, v]) => v !== '' && v != null
 const infNum = (v, u) => v == null || v === '' || isNaN(+v) ? '' : (+v).toLocaleString(undefined, {maximumFractionDigits:0}) + (u ? ' ' + u : '');
 const infDate = v => v ? new Date(v).toLocaleDateString([], {year:'numeric', month:'short', day:'numeric'}) : '';
 const infTitle = s => titleCase(String(s || '').toLowerCase());
+/* infrastructure markers: rounded "badge" squares with a pictogram, so they read differently from the
+   round dots used by crime, quakes, fires and the other point layers */
+const INF_GLYPH = {
+  power:'<path d="M13.2 3 6 13.4h5l-1.2 7.6L17.5 10.6h-5z" fill="currentColor"/>',
+  dam:'<path d="M4 5h5.2l2.3 14H4z" fill="currentColor"/><path d="M13.2 10.2c1.2-1.2 2.4 1.2 3.6 0s2.4 1.2 3.6 0M13.2 14.6c1.2-1.2 2.4 1.2 3.6 0s2.4 1.2 3.6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  water:'<path d="M12 3.5c2.8 3.8 5.6 7 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-3.4 2.8-6.6 5.6-10.4z" fill="currentColor"/>',
+  hosp:'<path d="M10 5h4v5h5v4h-5v5h-4v-5H5v-4h5z" fill="currentColor"/>',
+};
+const infBadge = (glyph, fill, size = 22, hollow = false) => L.divIcon({className:'', iconSize:[size, size], iconAnchor:[size / 2, size / 2],
+  html:`<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="color:${hollow ? fill : '#fff'};filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))"><rect x="1.2" y="1.2" width="21.6" height="21.6" rx="5.5" fill="${hollow ? '#fff' : fill}" stroke="${hollow ? fill : '#fff'}" stroke-width="${hollow ? 2.4 : 1.6}"/>${INF_GLYPH[glyph]}</svg>`});
+const infSize = mw => Math.round(Math.max(16, Math.min(30, 15 + Math.sqrt(mw || 0) / 3)));
 const INF = {
   power: {label:'power plants', url:FEDDATA + 'Power_Plants_in_the_US/FeatureServer/0', minZoom:5,
     where: z => z < 8 ? 'Total_MW >= 100' : z < 10 ? 'Total_MW >= 5' : '1=1',
     fields:'Plant_Name,Utility_Na,PrimSource,tech_desc,Total_MW,City,County,State,sector_nam,Period',
     draw: (f, ll) => { const p = f.properties, mw = +p.Total_MW || 0, col = infSrcCol(p.PrimSource);
-      return L.circleMarker(ll, {renderer:infRender, pane:'infra', radius:Math.max(4, Math.min(14, 3 + Math.sqrt(mw) / 4)), color:'#fff', weight:1, fillColor:col, fillOpacity:.9})
+      return L.marker(ll, {icon:infBadge('power', col, infSize(mw)), pane:'infra'})
         .bindTooltip(`${p.Plant_Name} · ${infNum(mw, 'MW')}`, {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(p.Plant_Name)}</b><span class="note">Power plant</span>` + infRows([['Main source', infTitle(p.PrimSource)], ['Technology', p.tech_desc], ['Capacity', infNum(mw, 'MW')], ['Operator', p.Utility_Na], ['Sector', p.sector_nam], ['Location', [p.City, p.State].filter(Boolean).join(', ')], ['Data as of', p.Period]]) + `<span class="note">Source: EIA</span></div>`, {maxWidth:300}); } },
   lines: {label:'line segments', url:FEDDATA + 'US_Electric_Power_Transmission_Lines/FeatureServer/0', minZoom:8,
@@ -2420,14 +2431,14 @@ const INF = {
     where: z => z < 10 ? "HAZARD_POTENTIAL = 'High'" : '1=1',
     fields:'NAME,RIVER_OR_STREAM,CITY,STATE,PRIMARY_OWNER_TYPE,PRIMARY_PURPOSE,PRIMARY_DAM_TYPE,NID_HEIGHT,DAM_LENGTH,NID_STORAGE,YEAR_COMPLETED,HAZARD_POTENTIAL,CONDITION_ASSESSMENT,CONDITION_ASSESS_DATE,LAST_INSPECTION_DATE,EAP_PREPARED,OPERATIONAL_STATUS,NIDID',
     draw: (f, ll) => { const p = f.properties, col = INF_HAZ[p.HAZARD_POTENTIAL] || INF_HAZ.Undetermined;
-      const icon = L.divIcon({className:'', iconSize:[14, 14], iconAnchor:[7, 7], html:`<svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1 13 13H1Z" fill="${col}" stroke="#fff" stroke-width="1.2"/></svg>`});
+      const icon = infBadge('dam', col, 20);
       return L.marker(ll, {icon, pane:'infra'}).bindTooltip(`${infTitle(p.NAME) || 'Dam'} · ${p.HAZARD_POTENTIAL || ''} hazard`, {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME) || 'Dam')}</b><span class="note">Dam · ${esc(p.NIDID || '')}</span>` + infRows([['River', infTitle(p.RIVER_OR_STREAM)], ['Hazard potential', p.HAZARD_POTENTIAL ? p.HAZARD_POTENTIAL + ' (what failure would cause downstream)' : ''], ['Condition', p.CONDITION_ASSESSMENT ? p.CONDITION_ASSESSMENT + (p.CONDITION_ASSESS_DATE ? ` (${infDate(p.CONDITION_ASSESS_DATE)})` : '') : ''], ['Last inspected', infDate(p.LAST_INSPECTION_DATE)], ['Emergency action plan', p.EAP_PREPARED], ['Height', infNum(p.NID_HEIGHT, 'ft')], ['Length', infNum(p.DAM_LENGTH, 'ft')], ['Storage', infNum(p.NID_STORAGE, 'acre-ft')], ['Purpose', p.PRIMARY_PURPOSE], ['Type', p.PRIMARY_DAM_TYPE], ['Owner', p.PRIMARY_OWNER_TYPE], ['Completed', p.YEAR_COMPLETED], ['Status', p.OPERATIONAL_STATUS], ['Near', [infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')]]) + `<a href="https://nid.sec.usace.army.mil/" target="_blank" rel="noopener">National Inventory of Dams</a></div>`, {maxWidth:300}); } },
   ww: {label:'wastewater plants', url:'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/FRS_Wastewater/FeatureServer/0', minZoom:8,
     where: z => z < 10 ? "CWP_MAJOR_MINOR_STATUS = 'Major'" : '1=1',
     fields:'CWP_NAME,CWP_CITY,CWP_STATE,CWP_MAJOR_MINOR_STATUS,CWP_FACILITY_TYPE_DESC,NPDES_ID,CWP_PERMIT_STATUS_DESC,CWP_CURRENT_VIOL,CWP_CURRENT_SNC_STATUS,CWP_LAST_INSPECTION,STATE_WATER_BODY_NAME',
     draw: (f, ll) => { const p = f.properties, major = p.CWP_MAJOR_MINOR_STATUS === 'Major';
-      const icon = L.divIcon({className:'', iconSize:[13, 13], iconAnchor:[6.5, 6.5], html:`<svg width="13" height="13" viewBox="0 0 13 13"><rect x="1" y="1" width="11" height="11" rx="2" fill="#0b7285" stroke="#fff" stroke-width="1.2" opacity="${major ? 1 : .75}"/></svg>`});
+      const icon = infBadge('water', '#0b7285', major ? 20 : 17);
       return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.CWP_NAME), {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.CWP_NAME))}</b><span class="note">Wastewater treatment · permit ${esc(p.NPDES_ID || '')}</span>` + infRows([['Size', major ? 'Major (1 million gallons a day or more)' : 'Minor'], ['Facility', p.CWP_FACILITY_TYPE_DESC], ['Discharges to', infTitle(p.STATE_WATER_BODY_NAME)], ['Permit', p.CWP_PERMIT_STATUS_DESC], ['Current violation', p.CWP_CURRENT_VIOL], ['Last inspection', p.CWP_LAST_INSPECTION], ['City', [infTitle(p.CWP_CITY), p.CWP_STATE].filter(Boolean).join(', ')]]) + (p.NPDES_ID ? `<a href="https://echo.epa.gov/detailed-facility-report?fid=${encodeURIComponent(p.NPDES_ID)}" target="_blank" rel="noopener">EPA facility report</a>` : '') + `</div>`, {maxWidth:300}); } },
   pipes: {label:'pipeline segments', multi:[
@@ -2441,7 +2452,7 @@ const INF = {
   hosp: {label:'hospitals', url:FEDDATA + 'Hospitals/FeatureServer/0', minZoom:8, where: () => "STATUS = 'OPEN'",
     fields:'NAME,ADDRESS,CITY,STATE,TELEPHONE,TYPE,BEDS,TRAUMA,HELIPAD,OWNER,WEBSITE',
     draw: (f, ll) => { const p = f.properties;
-      const icon = L.divIcon({className:'', iconSize:[15, 15], iconAnchor:[7.5, 7.5], html:'<svg width="15" height="15" viewBox="0 0 15 15"><rect x="1" y="1" width="13" height="13" rx="3" fill="#e03131" stroke="#fff" stroke-width="1.2"/><path d="M7.5 4v7M4 7.5h7" stroke="#fff" stroke-width="2"/></svg>'});
+      const icon = infBadge('hosp', '#c92a2a', 20);
       return L.marker(ll, {icon, pane:'infra'}).bindTooltip(infTitle(p.NAME), {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(infTitle(p.NAME))}</b><span class="note">Hospital</span>` + infRows([['Type', infTitle(p.TYPE)], ['Beds', +p.BEDS > 0 ? p.BEDS : ''], ['Trauma level', p.TRAUMA && p.TRAUMA !== 'NOT AVAILABLE' ? p.TRAUMA : ''], ['Helipad', p.HELIPAD === 'Y' ? 'Yes' : ''], ['Owner', infTitle(p.OWNER)], ['Address', [infTitle(p.ADDRESS), infTitle(p.CITY), p.STATE].filter(Boolean).join(', ')], ['Phone', p.TELEPHONE !== 'NOT AVAILABLE' ? p.TELEPHONE : '']]) + `<span class="note">Source: HIFLD, 2018. Check the hospital's own site for current services.</span></div>`, {maxWidth:300}); } },
 };
@@ -2451,14 +2462,14 @@ const INF_WORLD = {
     where: z => `iso_a3 <> 'USA' AND status_primary IN ('operating','construction') AND mw_total_all_status >= ${z < 6 ? 500 : z < 8 ? 100 : z < 10 ? 10 : 1}`,
     fields:'plant_name,country_area,subnational_unit,city,type_primary,technology,fuel_detail,mw_operating,mw_construction,status_primary,owners,operators,year_first_online,gem_wiki_url',
     draw: (f, ll) => { const p = f.properties, mw = +p.mw_operating || +p.mw_construction || 0, col = GEM_COL[p.type_primary] || INF_SRC.Other, building = p.status_primary === 'construction';
-      return L.circleMarker(ll, {renderer:infRender, pane:'infra', radius:Math.max(4, Math.min(14, 3 + Math.sqrt(mw) / 4)), color:building ? col : '#fff', weight:building ? 2 : 1, fillColor:building ? '#fff' : col, fillOpacity:.9})
+      return L.marker(ll, {icon:infBadge('power', col, infSize(mw), building), pane:'infra'})
         .bindTooltip(`${p.plant_name} · ${infNum(mw, 'MW')}${building ? ' (being built)' : ''}`, {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(p.plant_name)}</b><span class="note">Power plant · ${esc(p.country_area || '')}</span>` + infRows([['Type', p.type_primary ? p.type_primary[0].toUpperCase() + p.type_primary.slice(1) : ''], ['Technology', p.technology], ['Fuel', p.fuel_detail], ['Operating', infNum(p.mw_operating, 'MW')], ['Under construction', +p.mw_construction > 0 ? infNum(p.mw_construction, 'MW') : ''], ['First online', p.year_first_online], ['Owner', p.owners], ['Operator', p.operators], ['Location', [p.city, p.subnational_unit].filter(Boolean).join(', ')]]) + (/^https:\/\//.test(p.gem_wiki_url || '') ? `<a href="${esc(p.gem_wiki_url)}" target="_blank" rel="noopener">Global Energy Monitor profile</a>` : '<span class="note">Source: Global Energy Monitor</span>') + `</div>`, {maxWidth:300}); } },
   dams: {url:'https://services8.arcgis.com/oTalEaSXAuyNT7xf/arcgis/rest/services/GDW_v1_epsilon_gdb/FeatureServer/0', minZoom:5,
     where: z => `COUNTRY <> 'United States'` + (z < 7 ? ' AND DAM_HGT_M >= 60' : z < 9 ? ' AND DAM_HGT_M >= 15' : ''),
     fields:'DAM_NAME,RES_NAME,RIVER,COUNTRY,ADMIN_UNIT,NEAR_CITY,YEAR_DAM,DAM_HGT_M,DAM_LEN_M,CAP_MCM,AREA_SKM,POWER_MW,MAIN_USE,DAM_TYPE',
     draw: (f, ll) => { const p = f.properties, big = +p.DAM_HGT_M >= 60, col = big ? '#e03131' : '#f08c00';
-      const icon = L.divIcon({className:'', iconSize:[14, 14], iconAnchor:[7, 7], html:`<svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1 13 13H1Z" fill="${col}" stroke="#fff" stroke-width="1.2"/></svg>`});
+      const icon = infBadge('dam', col, 20);
       const name = p.DAM_NAME || p.RES_NAME || 'Dam';
       return L.marker(ll, {icon, pane:'infra'}).bindTooltip(`${name}${p.DAM_HGT_M ? ' · ' + infNum(p.DAM_HGT_M, 'm') + ' high' : ''}`, {direction:'top'})
         .bindPopup(() => `<div class="pp ctrypop"><b>${esc(name)}</b><span class="note">Dam · ${esc(p.COUNTRY || '')}</span>` + infRows([['Reservoir', p.RES_NAME], ['River', p.RIVER], ['Height', infNum(p.DAM_HGT_M, 'm')], ['Length', infNum(p.DAM_LEN_M, 'm')], ['Storage', +p.CAP_MCM > 0 ? infNum(p.CAP_MCM, 'million m³') : ''], ['Reservoir area', +p.AREA_SKM > 0 ? (+p.AREA_SKM).toFixed(1) + ' km²' : ''], ['Hydropower', +p.POWER_MW > 0 ? infNum(p.POWER_MW, 'MW') : ''], ['Main use', p.MAIN_USE], ['Built', +p.YEAR_DAM > 0 ? p.YEAR_DAM : ''], ['Near', [p.NEAR_CITY, p.ADMIN_UNIT].filter(Boolean).join(', ')]]) + `<span class="note">Source: Global Dam Watch. Outside the US there's no public hazard or condition rating, so red marks dams 60 m and taller.</span></div>`, {maxWidth:300}); } },
@@ -2492,7 +2503,18 @@ async function loadInf(){
   infLayer.clearLayers(); next.eachLayer(l => infLayer.addLayer(l));
   $('st-inf').textContent = parts.length ? parts.join(' · ') : 'Pick something to show';
 }
-legendRows($('infKey'), [['#f08c00', 'Power plant (by fuel, sized by capacity)'], ['#e03131', 'Dam: high hazard ▲'], ['#f08c00', 'Dam: significant hazard ▲'], ['#0b7285', 'Wastewater plant ■'], ['#c2255c', 'Transmission 500 kV+'], ['#e03131', 'Hospital']], true);
+{ // legend: the same badges the map uses
+  const key = $('infKey'), row = (svg, label) => { const r = document.createElement('span'); r.style.cssText = 'display:flex;align-items:center;gap:6px'; r.innerHTML = svg; r.append(label); key.append(r); };
+  const b = (g, c, h) => infBadge(g, c, 18, h).options.html, line = (c, d) => `<svg width="18" height="10"><path d="M1 5h16" stroke="${c}" stroke-width="3"${d ? ' stroke-dasharray="4 3"' : ''}/></svg>`;
+  key.textContent = '';
+  row(b('power', INF_SRC.Hydroelectric) + b('power', INF_SRC['Natural Gas']) + b('power', INF_SRC.Solar), 'Power plant, colored by fuel, bigger = more MW');
+  row(b('power', INF_SRC.Coal, true), 'Power plant under construction (outside US)');
+  row(b('dam', INF_HAZ.High) + b('dam', INF_HAZ.Significant) + b('dam', INF_HAZ.Low), 'Dam: high / significant / low hazard');
+  row(b('water', '#0b7285'), 'Wastewater treatment');
+  row(b('hosp', '#c92a2a'), 'Hospital');
+  row(line('#c2255c') + line('#e8590c') + line('#f59f00'), 'Transmission: 500+ / 345 / 230 kV');
+  row(line('#f08c00', 1) + line('#212529', 1), 'Gas / oil pipeline');
+}
 $('t-inf').addEventListener('change', () => hazToggle('inf', $('t-inf').checked, () => loadInf(), [infLayer], null));
 for (const k of Object.keys(INF)) { const el = $('inf-' + k); el.checked = store.get('inf-' + k, el.checked); el.addEventListener('change', () => { store.set('inf-' + k, el.checked); loadInf(); }); }
 map.on('moveend', () => { if (!$('t-inf').checked) return; clearTimeout(infT); infT = setTimeout(loadInf, 400); });
