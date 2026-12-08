@@ -1279,6 +1279,12 @@ const FBI_LABEL = {v:'Violent crime', p:'Property crime'};
 const fbiMonth = (m, long) => { const [mm, yy] = m.split('-'); return new Date(+yy, +mm - 1, 1).toLocaleDateString(undefined, {month: long ? 'long' : 'short', year:'numeric'}); };
 const fbiBust = () => '?t=' + Math.floor(Date.now() / 3e5);
 // value of a series (which starts at month `from`) at global month index gi
+// departments whose own public crime map we can't load (terms forbid reuse), linked from their popups instead
+const AGENCY_MAPS = {
+  'Nampa Police Department|ID': {name:'Nampa PD crime map (CityProtect)', url:'https://cityprotect.com/map/list/incidents?zoomLevel=12&latitude=43.5679&longitude=-116.5718'}
+};
+const agencyMap = a => a && AGENCY_MAPS[a.name + '|' + a.state];
+const agencyMapLink = a => { const m = agencyMap(a); return m ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.name)} ↗</a>` : ''; };
 function fbiAt(arr, from, gi){ if (!arr) return null; const i = gi - (fbiPos[from] ?? 0); return i >= 0 && i < arr.length ? arr[i] : null; }
 function fbiSum(arr, from, s, e){ let tot = 0, n = 0; for (let i = Math.max(0, s); i <= e; i++) { const v = fbiAt(arr, from, i); if (v != null) { tot += v; n++; } } return {tot, n}; }
 function fbiStats(a, t){
@@ -1337,7 +1343,7 @@ function fbiPopup(a){
     ${row('Solved (cleared)', x => x.clear == null ? '–' : x.clear.toFixed(0) + '%')}
     </table>${staleNote}${partial}
     <b style="font-size:13px;margin-top:6px;display:block">${esc(FBI_LABEL[t])} reported each month</b>${fbiSpark(a, t)}
-    <a href="https://cde.ucr.cjis.gov/LATEST/webapp/#/pages/explorer/crime/crime-trend" target="_blank" rel="noopener">FBI Crime Data Explorer</a></div>`;
+    <a href="https://cde.ucr.cjis.gov/LATEST/webapp/#/pages/explorer/crime/crime-trend" target="_blank" rel="noopener">FBI Crime Data Explorer</a>${agencyMap(a) ? `<br>Recent incidents: ${agencyMapLink(a)}` : ''}</div>`;
 }
 const FBI_DETAIL_ZOOM = 7;
 function fbiNeeded(){
@@ -3207,7 +3213,8 @@ function riskPopup(t){
     crime = H('Crime score', `${Math.round(t.crime)} · city-wide estimate`)
       + H('Based on', `${t.agency.name}: ${Math.round(t.fbi.v.rate).toLocaleString()} violent and ${Math.round(t.fbi.p.rate).toLocaleString()} property crimes per 100,000, vs ${t.agency.state} ${Math.round(t.fbi.v.stRate).toLocaleString()} and ${Math.round(t.fbi.p.stRate).toLocaleString()}`)
       + (t.fbi.v.stale ? H('Period', `12 months to ${fbiMonth(t.fbi.v.stale, true)}: the latest ${t.agency.name} has sent the FBI`) : '')
-      + H('Note', 'No incident feed covers this tract, so this is the whole department’s rate, not this neighborhood’s');
+      + H('Note', 'No incident feed covers this tract, so this is the whole department’s rate, not this neighborhood’s')
+      + (agencyMap(t.agency) ? `<tr><th>Incidents</th><td>${agencyMapLink(t.agency)}</td></tr>` : '');
   } else crime = H('Crime score', 'No data: no incident feed or FBI report for this area');
   const hz = Object.keys(NRI_HAZ).map(k => [k, t.p[k + '_EALS'], t.p[k + '_EALR']]).filter(([, s, r]) => s > 0 && r && !/No Expected|Insufficient|Not Applicable/i.test(r)).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const I = t.infra || {dams:[], fac:[], boost:0, damBoost:0, facBoost:0};
