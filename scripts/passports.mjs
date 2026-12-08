@@ -196,7 +196,8 @@ async function main() {
   // keep last week's entry for any passport that failed this time
   try {
     const old = JSON.parse(fs.readFileSync('data/passports.json', 'utf8')).passports || {};
-    for (const [k, v] of Object.entries(old)) if (!passports[k]) passports[k] = v;
+    const pages = new Set(Object.values(passports).map(v => v.page));
+    for (const [k, v] of Object.entries(old)) if (!passports[k] && !pages.has(v.page)) passports[k] = v;
   } catch {}
   const n = Object.keys(passports).length;
   if (n < 150) throw new Error(`only ${n} passports parsed`);
