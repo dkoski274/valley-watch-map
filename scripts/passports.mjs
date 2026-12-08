@@ -51,7 +51,9 @@ const DEMONYM_EXTRA = {   // article titles whose demonym world-countries spells
   'Sri Lankan': 'LKA', 'Swazi': 'SWZ', 'Taiwanese': 'TWN', 'East Timorese': 'TLS', 'Timorese': 'TLS', 'Tongan': 'TON', 'Trinidad and Tobago': 'TTO',
   'Tuvaluan': 'TUV', 'Vatican': 'VAT', 'Vincentian': 'VCT', 'Antigua and Barbuda': 'ATG', 'Central African Republic': 'CAF',
   'Djiboutian': 'DJI', 'Dominican Republic': 'DOM', 'Dominica': 'DMA', 'Gambian': 'GMB', 'Guinean': 'GIN', 'Papua New Guinean': 'PNG',
-  'Emirian': 'ARE', 'British': 'GBR', 'American': 'USA', 'United States': 'USA', 'Irish': 'IRL', 'Turkish': 'TUR', 'Russian': 'RUS',
+  'Emirian': 'ARE', 'Czech': 'CZE', 'Ecuadorian': 'ECU', 'Icelandic': 'ISL', 'Kyrgyzstani': 'KGZ', 'Kyrgyz': 'KGZ', 'Maldivian': 'MDV',
+  'Philippine': 'PHL', 'Santomean': 'STP', 'Slovenian': 'SVN', 'Surinamese': 'SUR', 'Tajikistani': 'TJK', 'Tajik': 'TJK',
+  'Turkmenistani': 'TKM', 'Turkmen': 'TKM', 'Marshall Islands': 'MHL', 'Palauan': 'PLW', 'Faroese': 'FRO', 'Greenlandic': 'GRL', 'British': 'GBR', 'American': 'USA', 'United States': 'USA', 'Irish': 'IRL', 'Turkish': 'TUR', 'Russian': 'RUS',
 };
 
 async function countries() {
@@ -111,11 +113,15 @@ function parseTable(wikitext, nameToIso) {
   if (start < 0) start = 0;
   const tStart = w.indexOf('{|', start);
   if (tStart < 0) return {};
-  // find the matching table end (tables can nest)
-  let depth = 0, i = tStart, tEnd = w.length;
-  for (; i < w.length - 1; i++) {
-    if (w[i] === '{' && w[i + 1] === '|') { depth++; i++; }
-    else if (w[i] === '|' && w[i + 1] === '}') { depth--; i++; if (!depth) { tEnd = i + 1; break; } }
+  // find the matching table end: tables open with "{|" and close with "|}" at the start of a line (they can nest;
+  // "|}}" inside templates is not a table end)
+  const lines = w.slice(tStart).split('\n');
+  let depth = 0, len = 0, tEnd = w.length;
+  for (const line of lines) {
+    const t = line.trimStart();
+    if (t.startsWith('{|')) depth++;
+    else if (t.startsWith('|}') && !t.startsWith('|}}')) { depth--; if (!depth) { tEnd = tStart + len + line.length; break; } }
+    len += line.length + 1;
   }
   const table = w.slice(tStart, tEnd);
   const rows = table.split(/\n\|-[^\n]*/).slice(1);

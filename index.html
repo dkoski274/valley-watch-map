@@ -292,6 +292,16 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <p class="note">Tap a country for its U.S. State Department travel advisory and basic facts. Advisories from <a href="https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html" target="_blank" rel="noopener">travel.state.gov</a>; population, GDP and life expectancy from the World Bank; other facts from the open world-countries dataset. Updated daily.</p>
       </div>
       <div class="layer">
+        <span class="dot" style="background:#1c7ed6"></span>
+        <span class="lname">Passport access<span class="status" id="st-pass">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-pass"><span></span></label>
+      </div>
+      <div class="sub" id="sub-pass" hidden>
+        <div class="row"><select id="passSel" aria-label="Passport" style="flex:1;min-width:0"><option>Loading passports…</option></select></div>
+        <div class="row boatkey" id="passKey"></div>
+        <p class="note">Pick a passport to color every country by what that passport needs to enter as a visitor. Tap a country for the allowed stay and details. From Wikipedia's "Visa requirements for … citizens" articles (CC BY-SA 4.0), updated weekly; rules change often, so check the destination's government site or the airline before booking.</p>
+      </div>
+      <div class="layer">
         <span class="dot" style="background:#e03131"></span>
         <span class="lname">World conflict (news)<span class="status" id="st-gd">Off</span></span>
         <label class="sw"><input type="checkbox" id="t-gd"><span></span></label>
@@ -1708,6 +1718,98 @@ $('t-ctry').addEventListener('change', () => {
   if (on) { ctryLayer.addTo(map); if (!ctryDrawn) drawCountries(); else $('st-ctry').textContent = $('st-ctry').dataset.last || ''; }
   else { $('st-ctry').dataset.last = $('st-ctry').textContent; map.removeLayer(ctryLayer); $('st-ctry').textContent = 'Off'; }
 });
+
+/* ---------- passport access (data/passports.json, weekly from Wikipedia) ---------- */
+map.createPane('passport'); map.getPane('passport').style.zIndex = 305;
+const passLayer = L.layerGroup();
+const PASS_T = [['Visa free', '#2b8a3e'], ['Travel authorization (ETA)', '#94d82d'], ['Visa on arrival', '#fab005'], ['eVisa', '#f76707'], ['Visa required', '#e03131'], ['Admission refused', '#343a40']];
+const PASS_HOME = '#1c7ed6';
+let passData = null, passGeo = null, passIso = {}, passDrawn = false;
+const passPick = () => $('passSel').value || 'USA';
+function passFor(iso){
+  const p = passData && passData.passports[passPick()];
+  if (!iso) return null;
+  if (iso === passPick()) return {home:true};
+  const d = p && p.dest[iso];
+  return d ? {tier:d[0], stay:d[1], text:d[2]} : null;
+}
+function passStyle(f){
+  const r = passFor(passIso[f.id] || passIso['n:' + (f.properties.name || '')]);
+  const col = !r ? '#adb5bd' : r.home ? PASS_HOME : PASS_T[r.tier][1];
+  return {color:'#fff', weight:0.7, fillColor:col, fillOpacity: r ? .55 : .15};
+}
+function passName(iso, fallback){ const c = ctryData && ctryData.countries[iso]; return c ? c.name : fallback || iso; }
+function passTip(f){
+  const iso = passIso[f.id] || passIso['n:' + (f.properties.name || '')], r = passFor(iso), name = passName(iso, f.properties.name);
+  return r ? (r.home ? `${name} · home country` : `${name} · ${PASS_T[r.tier][0]}${r.stay ? ', ' + r.stay : ''}`) : `${name} · no data`;
+}
+function passPopup(f){
+  const iso = passIso[f.id] || passIso['n:' + (f.properties.name || '')], r = passFor(iso), p = passData.passports[passPick()];
+  const c = ctryData && ctryData.countries[iso], name = passName(iso, f.properties.name), from = passName(passPick());
+  if (!r) return `<div class="pp"><b>${esc(c && c.flag || '')} ${esc(name)}</b>No entry for this country in the ${esc(from)} passport list.</div>`;
+  if (r.home) return `<div class="pp"><b>${esc(c && c.flag || '')} ${esc(name)}</b>Home country for this passport.</div>`;
+  const link = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(p.page.replace(/ /g, '_'));
+  return `<div class="pp"><b>${esc(c && c.flag || '')} ${esc(name)}</b><div class="advbadge" style="background:${PASS_T[r.tier][1]};color:${r.tier === 1 || r.tier === 2 ? '#212529' : '#fff'}">${esc(PASS_T[r.tier][0])}</div>
+    <table><tr><th>Passport</th><td>${esc(from)}</td></tr>${r.stay ? `<tr><th>Allowed stay</th><td>${esc(r.stay)}</td></tr>` : ''}<tr><th>As listed</th><td>${esc(r.text)}</td></tr></table>
+    <span class="note">From <a href="${esc(link)}" target="_blank" rel="noopener">${esc(p.page)}</a> (Wikipedia, edited ${esc(p.edited)}). Rules change; confirm with the destination's government or your airline.</span></div>`;
+}
+function passStatus(){
+  const p = passData && passData.passports[passPick()];
+  if (!p) { $('st-pass').textContent = 'No data for this passport'; return; }
+  const n = [0, 0, 0, 0, 0, 0]; for (const d of Object.values(p.dest)) n[d[0]]++;
+  $('st-pass').textContent = `${passName(passPick())}: ${n[0]} visa free · ${n[1]} ETA · ${n[2]} on arrival · ${n[3]} eVisa · ${n[4]} visa required${n[5] ? ' · ' + n[5] + ' refused' : ''}`;
+}
+async function drawPass(){
+  try {
+    $('st-pass').textContent = 'Loading passports…';
+    const [data, topo, cd] = await Promise.all([
+      passData || fetch('data/passports.json?' + Math.floor(Date.now() / 36e5)).then(r => { if (!r.ok) throw new Error('no passport data yet'); return r.json(); }),
+      ctryShapes || fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => r.json()),
+      ctryData || fetch('data/countries.json?' + Math.floor(Date.now() / 36e5)).then(r => r.json()),
+    ]);
+    passData = data; ctryShapes = topo; ctryData = cd;
+    passIso = {};
+    for (const [iso, c] of Object.entries(cd.countries)) { if (c.ccn3) passIso[String(c.ccn3).padStart(3, '0')] = iso; passIso['n:' + c.name] = iso; }
+    Object.assign(passIso, {'n:Kosovo':'UNK', 'n:Somaliland':'SOM', 'n:N. Cyprus':'CYP', 'n:W. Sahara':'ESH', 'n:Taiwan':'TWN'});
+    // dropdown: every passport, by country name
+    const sel = $('passSel'), want = store.get('passport', 'USA');
+    sel.innerHTML = Object.keys(data.passports).map(iso => [iso, passName(iso)]).sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([iso, name]) => `<option value="${esc(iso)}">${esc((cd.countries[iso] && cd.countries[iso].flag) || '')} ${esc(name)}</option>`).join('');
+    sel.value = data.passports[want] ? want : 'USA';
+    $('passKey').innerHTML = PASS_T.map(([label, col]) => `<span><i style="background:${col}"></i>${esc(label)}</span>`).join('') + `<span><i style="background:${PASS_HOME}"></i>Home country</span>`;
+    if (!passGeo) {
+      const geo = topojson.feature(topo, topo.objects.countries);
+      const unwrap = ring => { for (let i = 1; i < ring.length; i++) { while (ring[i][0] - ring[i - 1][0] > 180) ring[i][0] -= 360; while (ring[i][0] - ring[i - 1][0] < -180) ring[i][0] += 360; } };
+      geo.features = geo.features.filter(f => f.id !== '010' && f.geometry);
+      for (const f of geo.features) {
+        const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+        for (const poly of polys) for (const ring of poly) unwrap(ring);
+        if (f.geometry.type === 'MultiPolygon') for (const poly of polys) { const minX = Math.min(...poly[0].map(q => q[0])); if (minX >= 180) for (const ring of poly) for (const q of ring) q[0] -= 360; }
+      }
+      passGeo = [];
+      for (const shift of [0, -360, 360]) {
+        const copy = shift ? JSON.parse(JSON.stringify(geo)) : geo;
+        if (shift) for (const f of copy.features) { const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates; for (const poly of polys) for (const ring of poly) for (const q of ring) q[0] += shift; }
+        passGeo.push(L.geoJSON(copy, {pane:'passport', style:passStyle, onEachFeature:(f, layer) => {
+          layer.bindTooltip(() => passTip(f), {sticky:true, direction:'top', opacity:.9});
+          layer.on('click', e => { if (typeof adding !== 'undefined' && adding) return; L.popup({maxWidth:300}).setLatLng(e.latlng).setContent(passPopup(f)).openOn(map); });
+          layer.on('mouseover', () => layer.setStyle({fillOpacity:.8})).on('mouseout', () => layer.setStyle({fillOpacity:passStyle(f).fillOpacity}));
+        }}).addTo(passLayer));
+      }
+    } else for (const g of passGeo) g.setStyle(passStyle);
+    passDrawn = true;
+    passStatus();
+  } catch(e) { $('st-pass').textContent = 'Could not load passport data · ' + e.message; }
+}
+$('passSel').addEventListener('change', () => { store.set('passport', passPick()); map.closePopup(); if (passGeo) { for (const g of passGeo) g.setStyle(passStyle); passStatus(); } });
+$('t-pass').addEventListener('change', () => {
+  const on = $('t-pass').checked;
+  $('sub-pass').hidden = !on;
+  store.set('on-pass', on);
+  if (on) { passLayer.addTo(map); if (!passDrawn) drawPass(); else passStatus(); }
+  else { map.removeLayer(passLayer); $('st-pass').textContent = 'Off'; }
+});
+if (store.get('on-pass', false)) { $('t-pass').checked = true; $('sub-pass').hidden = false; passLayer.addTo(map); drawPass(); }
 
 /* ---------- world conflict (GDELT, refreshed by a GitHub job every 30 min) ---------- */
 const gdLayer = L.layerGroup();
