@@ -614,7 +614,7 @@ const autoPanning = () => Date.now() < popPanUntil;
 map.on('moveend', () => { const c = map.wrapLatLng(map.getCenter()); store.set('view', {c:[c.lat, c.lng], z:map.getZoom()}); });
 
 /* ---------- crime (multi-city) ---------- */
-const crimeHeat = L.heatLayer([], {radius:18, blur:20, maxZoom:15, minOpacity:.35, gradient:{.2:'#ffd1dc',.45:'#ff8fab',.7:'#ff3d71',1:'#a3002e'}});
+const crimeHeat = L.heatLayer([], {radius:9, blur:11, maxZoom:15, minOpacity:.05, gradient:{.2:'#ffd1dc',.45:'#ff8fab',.7:'#ff3d71',1:'#a3002e'}});
 const crimeDots = L.layerGroup();
 let crimeRows = [];
 const sinceDate = days => new Date(Date.now() - days*864e5).toISOString().slice(0,10);
@@ -968,22 +968,41 @@ function drawCrime(){
   $('st-crime').textContent = msg || 'Loading…';
   if (typeof lrSync === 'function') lrSync();
 }
-// Dense cities (Memphis, Kansas City) would paint solid red at a fixed scale, so the top of the color
-// scale follows the busiest spots in view: roughly the 98th percentile of the heat grid's cells.
+// Dense cities would paint one solid color: each report is a blurred spot and overlapping spots add up, so a
+// scale set from report counts alone saturates. Instead the scale is tuned on the drawn picture itself: the
+// top of the color scale is adjusted until only about the hottest tenth of the shaded area reaches the dark
+// end, leaving quieter blocks pale and the real hot spots standing out.
+let heatMax = null;
+function heatP90(){
+  const c = crimeHeat._canvas; if (!c || !c.width) return null;
+  const d = c.getContext('2d', {willReadFrequently:true}).getImageData(0, 0, c.width, c.height).data, hist = new Uint32Array(256);
+  let n = 0;
+  for (let i = 3; i < d.length; i += 16) if (d[i] > 8) { hist[d[i]]++; n++; }   // every 4th pixel is plenty
+  if (n < 200) return null;
+  let k = n * .9;
+  for (let a = 0; a < 256; a++) if ((k -= hist[a]) <= 0) return a / 255;
+  return 1;
+}
 function tuneHeat(){
-  const pts = crimeHeat._latlngs || [], b = map.getBounds().pad(0.1), z = map.getZoom(), cell = (crimeHeat.options.radius + crimeHeat.options.blur) / 2;
-  const k = 1 / Math.pow(2, Math.max(0, Math.min(12, crimeHeat.options.maxZoom - z))), grid = new Map();
-  for (const p of pts) {
-    if (!b.contains(p)) continue;
-    const q = map.latLngToContainerPoint(p), key = Math.floor(q.x / cell) + ',' + Math.floor(q.y / cell);
-    grid.set(key, (grid.get(key) || 0) + p[2]);
+  const pts = crimeHeat._latlngs || [];
+  if (!crimeHeat._map || !pts.length) return;
+  if (heatMax == null) {
+    // first guess: the busiest cells' report count, as the old fixed scale did
+    const b = map.getBounds(), z = map.getZoom(), cell = (crimeHeat.options.radius + crimeHeat.options.blur) / 2, grid = new Map();
+    const k = 1 / Math.pow(2, Math.max(0, Math.min(12, crimeHeat.options.maxZoom - z)));
+    for (const p of pts) { if (!b.contains(p)) continue; const q = map.latLngToContainerPoint(p), key = Math.floor(q.x / cell) + ',' + Math.floor(q.y / cell); grid.set(key, (grid.get(key) || 0) + p[2]); }
+    const v = [...grid.values()].sort((x, y) => x - y);
+    heatMax = v.length ? Math.max(.5, v[Math.floor(v.length * .9)] * k) : 1;
   }
-  const v = [...grid.values()].sort((a, c) => a - c);
-  // every filled cell is drawn at least minOpacity, so where nearly every cell has reports that floor has to drop or the whole city turns one color
-  const max = v.length ? Math.max(1, v[Math.floor(v.length * .98)] * k) : 1, minOpacity = Math.max(.02, Math.min(.35, .35 * 1200 / Math.max(1, v.length)));
-  if (max !== crimeHeat.options.max || minOpacity !== crimeHeat.options.minOpacity) {
-    L.setOptions(crimeHeat, {max, minOpacity});
-    if (crimeHeat._heat) crimeHeat._updateOptions();   // leaflet.heat only hands max to its canvas here
+  const TARGET = .62;   // alpha where the gradient turns from pink to red
+  for (let i = 0; i < 5; i++) {
+    L.setOptions(crimeHeat, {max:heatMax, minOpacity:.05});
+    crimeHeat._updateOptions();
+    crimeHeat._redraw();
+    const p = heatP90();
+    if (p == null || Math.abs(p - TARGET) < .06) break;
+    // spots overlap, so alpha grows slower than linearly; step in proportion, harder when fully saturated
+    heatMax = Math.min(1e5, Math.max(.05, heatMax * (p >= .99 ? 2.5 : p / TARGET)));
   }
 }
 map.on('zoomend', () => { if (crimeHeat._map) { tuneHeat(); crimeHeat.redraw(); } });
