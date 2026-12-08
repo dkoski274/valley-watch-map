@@ -51,7 +51,7 @@ const DEMONYM_EXTRA = {   // article titles whose demonym world-countries spells
   'Sri Lankan': 'LKA', 'Swazi': 'SWZ', 'Taiwanese': 'TWN', 'East Timorese': 'TLS', 'Timorese': 'TLS', 'Tongan': 'TON', 'Trinidad and Tobago': 'TTO',
   'Tuvaluan': 'TUV', 'Vatican': 'VAT', 'Vincentian': 'VCT', 'Antigua and Barbuda': 'ATG', 'Central African Republic': 'CAF',
   'Djiboutian': 'DJI', 'Dominican Republic': 'DOM', 'Dominica': 'DMA', 'Gambian': 'GMB', 'Guinean': 'GIN', 'Papua New Guinean': 'PNG',
-  'Emirian': 'ARE', 'Czech': 'CZE', 'Ecuadorian': 'ECU', 'Icelandic': 'ISL', 'Kyrgyzstani': 'KGZ', 'Kyrgyz': 'KGZ', 'Maldivian': 'MDV',
+  'Emirian': 'ARE', 'Indian': 'IND', 'Norwegian': 'NOR', 'Czech': 'CZE', 'Ecuadorian': 'ECU', 'Icelandic': 'ISL', 'Kyrgyzstani': 'KGZ', 'Kyrgyz': 'KGZ', 'Maldivian': 'MDV',
   'Philippine': 'PHL', 'Santomean': 'STP', 'Slovenian': 'SVN', 'Surinamese': 'SUR', 'Tajikistani': 'TJK', 'Tajik': 'TJK',
   'Turkmenistani': 'TKM', 'Turkmen': 'TKM', 'Marshall Islands': 'MHL', 'Palauan': 'PLW', 'Faroese': 'FRO', 'Greenlandic': 'GRL', 'British': 'GBR', 'American': 'USA', 'United States': 'USA', 'Irish': 'IRL', 'Turkish': 'TUR', 'Russian': 'RUS',
 };
@@ -69,7 +69,8 @@ function stripRefs(s) {
 }
 // text of a wikitext fragment: templates collapse to their last positional argument, links to their label
 function plain(s) {
-  let t = stripRefs(s);
+  // links first: their "target|label" pipe would otherwise split the template around them
+  let t = stripRefs(s).replace(/\[\[(?:[^|\]]*\|)?([^\]|]*)\]\]/g, '$1');
   for (let i = 0; i < 6 && /\{\{/.test(t); i++) {
     t = t.replace(/\{\{([^{}]*)\}\}/g, (m, body) => {
       const parts = body.split('|').map(x => x.trim());
@@ -158,7 +159,8 @@ async function main() {
     const iso = c.cca3 === 'XKX' ? 'UNK' : c.cca3;
     for (const n of [c.name.common, c.name.official, ...(c.altSpellings || [])]) if (n && n.length > 3) byName.set(norm(n), iso);
     const d = c.demonyms && c.demonyms.eng;
-    if (d) { byDemonym.set(norm(d.m), iso); byDemonym.set(norm(d.f), iso); }
+    // a territory can share a demonym with its country (British Indian Ocean Territory: "Indian"); countries win
+    if (d) for (const k of [norm(d.m), norm(d.f)]) if (!byDemonym.has(k) || c.independent) byDemonym.set(k, iso);
   }
   for (const [k, v] of Object.entries(EXTRA)) byName.set(norm(k), v);
   const nameToIso = n => { const k = norm(n); return byName.has(k) ? byName.get(k) : null; };
