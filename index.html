@@ -1282,10 +1282,18 @@ const fbiBust = () => '?t=' + Math.floor(Date.now() / 3e5);
 function fbiAt(arr, from, gi){ if (!arr) return null; const i = gi - (fbiPos[from] ?? 0); return i >= 0 && i < arr.length ? arr[i] : null; }
 function fbiSum(arr, from, s, e){ let tot = 0, n = 0; for (let i = Math.max(0, s); i <= e; i++) { const v = fbiAt(arr, from, i); if (v != null) { tot += v; n++; } } return {tot, n}; }
 function fbiStats(a, t){
-  const end = fbiEndI, st = fbiIdx.states[a.state] || {}, us = fbiIdx.us || {};
+  let end = fbiEndI, stale = null;
+  // an agency that has stopped reporting (fewer than 6 of the latest 12 months) is rated on its most recent
+  // 12 reported months instead, if those are within about two years, and labeled with the period used
+  if (fbiSum(a[t], a.from, fbiEndI - 11, fbiEndI).n < 6) {
+    let last = -1; for (let i = fbiEndI; i >= fbiEndI - 35; i--) if (fbiAt(a[t], a.from, i) != null) { last = i; break; }
+    if (last >= 0 && last < fbiEndI - 5 && fbiSum(a[t], a.from, last - 11, last).n >= 10) { end = last; stale = fbiIdx.months[last]; }
+  }
+  const st = fbiIdx.states[a.state] || {}, us = fbiIdx.us || {};
   const cur = fbiSum(a[t], a.from, end - 11, end), prev = fbiSum(a[t], a.from, end - 23, end - 12), clr = fbiSum(a[t + 'c'], a.from, end - 11, end);
   const sr = fbiSum(st[t], st.from, end - 11, end), ur = fbiSum(us[t], us.from, end - 11, end);
   return {
+    stale, endI:end,
     count: cur.tot, months: cur.n,
     rate: cur.n ? cur.tot / a.pop * 1e5 * 12 / cur.n : null,
     change: cur.n === 12 && prev.n === 12 && prev.tot > 0 ? (cur.tot - prev.tot) / prev.tot * 100 : null,
@@ -1296,6 +1304,7 @@ function fbiStats(a, t){
 }
 const fbiBand = (rate, stRate) => rate == null || !stRate ? null : FBI_BANDS.find(b => rate / stRate < b[0]);
 function fbiSpark(a, t){
+  const hi = fbiStats(a, t).endI;
   const months = fbiIdx.months, start = fbiPos[a.from] ?? 0;
   const vals = []; for (let i = start; i <= fbiEndI; i++) vals.push(fbiAt(a[t], a.from, i));
   const max = Math.max(1, ...vals.filter(v => v != null));
@@ -1303,7 +1312,7 @@ function fbiSpark(a, t){
   const bars = vals.map((v, j) => { const i = start + j, x = (j * bw).toFixed(1), bwid = Math.max(1, bw - 1.5).toFixed(1);
     if (v == null) return `<rect x="${x}" y="${h - 2}" width="${bwid}" height="2" fill="#ced4da"/>`;
     const bh = Math.max(2, v / max * h);
-    return `<rect x="${x}" y="${(h - bh).toFixed(1)}" width="${bwid}" height="${bh.toFixed(1)}" fill="${i > fbiEndI - 12 ? '#c2255c' : '#e6a3bd'}"><title>${esc(fbiMonth(months[i]))}: ${v}</title></rect>`; }).join('');
+    return `<rect x="${x}" y="${(h - bh).toFixed(1)}" width="${bwid}" height="${bh.toFixed(1)}" fill="${i > hi - 12 && i <= hi ? '#c2255c' : '#e6a3bd'}"><title>${esc(fbiMonth(months[i]))}: ${v}</title></rect>`; }).join('');
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Monthly ${esc(FBI_LABEL[t].toLowerCase())} reports">${bars}</svg>
     <div class="note" style="display:flex;justify-content:space-between"><span>${esc(fbiMonth(months[start]))}</span><span>peak ${max} a month</span><span>${esc(fbiMonth(months[fbiEndI]))}</span></div>`;
 }
@@ -1314,10 +1323,11 @@ function fbiPopup(a){
   const chg = c => c == null ? '–' : `${c > 0 ? '+' : ''}${c.toFixed(0)}%`;
   const row = (label, f) => `<tr><th>${esc(label)}</th><td>${esc(f(s.v))}</td><td>${esc(f(s.p))}</td></tr>`;
   const stName = (fbiIdx.states[a.state] || {}).name || a.state;
-  const reported = Math.min(s.v.months, s.p.months);
+  const reported = Math.min(s.v.months, s.p.months), stale = s.v.stale || s.p.stale;
+  const staleNote = stale ? `<p class="note" style="color:#c92a2a"><b>Older data:</b> ${esc(a.name)} hasn't sent the FBI any reports after ${esc(fbiMonth(stale, true))}, so these numbers are its last full year, the 12 months to ${esc(fbiMonth(stale, true))}, compared with ${esc(stName)} and the US over the same months.</p>` : '';
   const partial = reported < 12 ? `<p class="note">Only ${reported} of the 12 months were reported to the FBI${reported ? ', so the rates are scaled up to a full year' : ''}.</p>` : '';
   return `<div class="pp ctrypop"><b>${esc(a.name)}</b>
-    <span class="note">Serves ${num(a.pop)} people · ${esc(a.county ? a.county + (a.state === 'LA' ? ' Parish, ' : ' County, ') : '')}${esc(a.state)}${a.loc === 'fbi' ? ' · location approximate' : ''}<br>12 months to ${esc(fbiMonth(fbiIdx.end, true))}</span>
+    <span class="note">Serves ${num(a.pop)} people · ${esc(a.county ? a.county + (a.state === 'LA' ? ' Parish, ' : ' County, ') : '')}${esc(a.state)}${a.loc === 'fbi' ? ' · location approximate' : ''}<br>12 months to ${esc(fbiMonth(stale || fbiIdx.end, true))}${stale ? ' (latest reported)' : ''}</span>
     <table><tr><th></th><th>Violent</th><th>Property</th></tr>
     ${row('Crimes reported', x => num(x.count))}
     ${row('Per 100,000 people', x => num(x.rate))}
@@ -1325,7 +1335,7 @@ function fbiPopup(a){
     ${row('US rate', x => num(x.usRate))}
     ${row('Change from year before', x => chg(x.change))}
     ${row('Solved (cleared)', x => x.clear == null ? '–' : x.clear.toFixed(0) + '%')}
-    </table>${partial}
+    </table>${staleNote}${partial}
     <b style="font-size:13px;margin-top:6px;display:block">${esc(FBI_LABEL[t])} reported each month</b>${fbiSpark(a, t)}
     <a href="https://cde.ucr.cjis.gov/LATEST/webapp/#/pages/explorer/crime/crime-trend" target="_blank" rel="noopener">FBI Crime Data Explorer</a></div>`;
 }
@@ -1345,6 +1355,7 @@ function fbiKey(){
   const add = (c, label) => { const row = document.createElement('span'); row.insertAdjacentHTML('beforeend', swatch('shield', c, 16)); row.append(label); key.append(row); };
   for (const [, c, label] of FBI_BANDS) add(c, label);
   add('#adb5bd', 'Not enough months reported');
+  const old = document.createElement('span'); old.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5 14 4v4.2c0 3.3-2.6 5.6-6 6.3-3.4-.7-6-3-6-6.3V4z" fill="rgba(240,140,0,.55)" stroke="#212529" stroke-width="1.4" stroke-dasharray="3 2"/></svg>'; old.append('Dashed outline: older data (department stopped reporting)'); key.append(old);
 }
 let fbiSeq = 0;
 async function drawFbi(){
@@ -1374,8 +1385,8 @@ async function drawFbi(){
     const nth = seen[k] = (seen[k] || 0) + 1;
     const off = nth > 1 ? [Math.cos(nth * 2.1) * 0.012 * Math.ceil(nth / 6), Math.sin(nth * 2.1) * 0.016 * Math.ceil(nth / 6)] : [0, 0];
     const r = Math.max(fbiMin, Math.min(fbiCap, (zoomedOut ? 1 : 4) + Math.sqrt(a.pop) / (z0 <= 6 ? 80 : 40)));
-    const m = shapeMarker([a.lat + off[0], a.lng + off[1]], {shape:'shield', radius:r, color:'#fff', weight:1.2, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? .9 : .5});
-    m.bindTooltip(`${a.name}, ${a.state}: ${s.rate == null || s.months < 6 ? 'not enough months reported' : Math.round(s.rate).toLocaleString() + ' per 100,000'}`, {direction:'top', opacity:.9});
+    const m = shapeMarker([a.lat + off[0], a.lng + off[1]], {shape:'shield', radius:r, color:s.stale ? '#212529' : '#fff', weight:s.stale ? 1.6 : 1.2, dashArray:s.stale ? '3 2' : null, fillColor: band ? band[1] : '#adb5bd', fillOpacity: band ? (s.stale ? .55 : .9) : .5});
+    m.bindTooltip(`${a.name}, ${a.state}: ${s.rate == null || s.months < 6 ? 'not enough months reported' : Math.round(s.rate).toLocaleString() + ' per 100,000'}${s.stale ? ` (older data: 12 months to ${fbiMonth(s.stale)})` : ''}`, {direction:'top', opacity:.9});
     m.bindPopup(() => fbiPopup(a), {maxWidth:320});
     m.addTo(fbiLayer);
     shown++;
@@ -3195,6 +3206,7 @@ function riskPopup(t){
   } else if (t.crimeSrc === 'fbi') {
     crime = H('Crime score', `${Math.round(t.crime)} · city-wide estimate`)
       + H('Based on', `${t.agency.name}: ${Math.round(t.fbi.v.rate).toLocaleString()} violent and ${Math.round(t.fbi.p.rate).toLocaleString()} property crimes per 100,000, vs ${t.agency.state} ${Math.round(t.fbi.v.stRate).toLocaleString()} and ${Math.round(t.fbi.p.stRate).toLocaleString()}`)
+      + (t.fbi.v.stale ? H('Period', `12 months to ${fbiMonth(t.fbi.v.stale, true)}: the latest ${t.agency.name} has sent the FBI`) : '')
       + H('Note', 'No incident feed covers this tract, so this is the whole department’s rate, not this neighborhood’s');
   } else crime = H('Crime score', 'No data: no incident feed or FBI report for this area');
   const hz = Object.keys(NRI_HAZ).map(k => [k, t.p[k + '_EALS'], t.p[k + '_EALR']]).filter(([, s, r]) => s > 0 && r && !/No Expected|Insufficient|Not Applicable/i.test(r)).sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -3209,7 +3221,7 @@ function riskPopup(t){
   // compact: a one-line summary per section, details folded into drop-downs (the open ones are remembered)
   const sc = v => v == null ? '–' : Math.round(v);
   const sec = (id, title, summary, body, force) => `<details class="rsec" data-sec="${id}"${force || riskOpenSecs.has(id) ? ' open' : ''}><summary><b>${title}</b><em>${summary}</em></summary>${body}</details>`;
-  const crimeSum = t.crime == null ? 'no data' : `${sc(t.crime)}${t.crimeSrc === 'fbi' ? ' (city-wide est.)' : ''}`;
+  const crimeSum = t.crime == null ? 'no data' : `${sc(t.crime)}${t.crimeSrc === 'fbi' ? (t.fbi.v.stale ? ` (city-wide est., ${t.fbi.v.stale.split('-')[1]} data)` : ' (city-wide est.)') : ''}`;
   const hazSum = t.hazard == null ? 'not rated' : `${sc(t.hazard)}${I.boost >= 1 && t.hazBase != null ? ` (FEMA ${sc(t.hazBase)} + ${sc(t.hazard - t.hazBase)})` : ''}`;
   const infSum = [I.dams.length ? `${I.dams.length} dam${I.dams.length > 1 ? 's' : ''} upstream` : '', I.fac.length ? `${I.fac.length} facilit${I.fac.length > 1 ? 'ies' : 'y'}` : '', exposed.length ? `${exposed.length} exposed` : ''].filter(Boolean).join(' · ') || 'none mapped';
   const liveN = t.live ? t.live.length : 0;
