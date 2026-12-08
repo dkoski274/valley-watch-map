@@ -553,7 +553,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. New York City: NYPD complaint data from NYC Open Data, published about quarterly, so it runs 1 to 3 months behind; the time window counts back from the newest date NYPD has published. Locations are at mid-block or the intersection, and NYPD leaves out the location of sensitive offenses like rape and murder. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Launches: Launch Library 2. Aurora: NOAA SWPC. Reentries: Space Force TIP via sat.trackr.live. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. New York City: NYPD complaint data from NYC Open Data, published about quarterly, so it runs 1 to 3 months behind; the time window counts back from the newest date NYPD has published. Locations are at mid-block or the intersection, and NYPD leaves out the location of sensitive offenses like rape and murder. Suspect age group, race and sex are as NYPD recorded them on the complaint, often from a victim's or witness's description; a suspect is not someone arrested or convicted, and many complaints list the suspect as unknown. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Launches: Launch Library 2. Aurora: NOAA SWPC. Reentries: Space Force TIP via sat.trackr.live. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -877,10 +877,11 @@ const CRIME_SOURCES = [
       const types = j.types.map(t => t.split('|'));
       const when = s => s.length >= 12 ? Date.parse(`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(8,10)}:${s.slice(10,12)}`) : s ? Date.parse(`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T12:00`) : null;
       const out = [];
-      for (const [lat, lng, ti, rep, occ, ai, pi] of j.rows) {
+      const sus = (j.suspects || []).map(x => { const [age, race, sex] = x.split('|'); return [age && 'age ' + age, race, sex].filter(Boolean).join(', '); });
+      for (const [lat, lng, ti, rep, occ, ai, pi, si] of j.rows) {
         if (rep < since) continue;
         const [kind, ofns, pd, law] = types[ti] || [];
-        out.push({lat, lng, city:'New York', type:kind || 'Other', group:ofns, desc:[pd && pd !== ofns ? pd : '', law, j.premises[pi]].filter(Boolean).join(' · '), addr:'', when:when(occ) || when(rep), sev:'', area:j.areas[ai] || ''});
+        out.push({lat, lng, city:'New York', type:kind || 'Other', group:ofns, desc:[pd && pd !== ofns ? pd : '', law, j.premises[pi]].filter(Boolean).join(' · '), addr:'', when:when(occ) || when(rep), sev:'', area:j.areas[ai] || '', susp:sus[si] || (si != null ? 'unknown' : '')});
       }
       store.set('nyc-through', j.newest);
       return out;
@@ -1020,7 +1021,7 @@ function crimePopup(s){
   const items = s.list.slice(0, 30).map(r => {
     const d = r.when ? new Date(r.when) : null;
     const when = d ? d.toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'}) + ', ' + d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : 'Date not listed';
-    return `<li><span class="cdot" style="background:${TYPE_COLOR[r.type] || '#888'}"></span><div><b>${esc(r.group || r.type || 'Report')}</b>${esc(String(r.desc || '').toLowerCase())}<small>${esc(when)}${r.sev ? ' · ' + esc(r.sev) : ''}</small></div></li>`;
+    return `<li><span class="cdot" style="background:${TYPE_COLOR[r.type] || '#888'}"></span><div><b>${esc(r.group || r.type || 'Report')}</b>${esc(String(r.desc || '').toLowerCase())}<small>${esc(when)}${r.sev ? ' · ' + esc(r.sev) : ''}</small>${r.susp ? `<small>Suspect as reported: ${esc(r.susp)}</small>` : ''}</div></li>`;
   }).join('');
   const more = s.list.length > 30 ? `<p class="note">and ${s.list.length - 30} more</p>` : '';
   return `<div class="pp crimepop"><b>${head}</b><span class="note">${s.list.length} report${s.list.length > 1 ? 's' : ''} in this window</span><ul>${items}</ul>${more}</div>`;

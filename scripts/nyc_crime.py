@@ -6,8 +6,8 @@ time out, so this job downloads the dataset's CSV export, keeps the newest KEEP_
 newest report date in the file, not from today) and writes a compact file the map loads.
 
 Locations are NYPD's own, placed at the middle of the block or the intersection. Records NYPD publishes without a
-location (it withholds them for sensitive offenses such as rape and murder) are left out. Victim and suspect
-age, race and sex are never copied.
+location (it withholds them for sensitive offenses such as rape and murder) are left out. The suspect's age group,
+race and sex are kept as NYPD recorded them on the complaint (often unknown); victim details are not copied.
 
 Runs in GitHub Actions.
 """
@@ -51,6 +51,17 @@ def title(s):
     return " ".join(w if w in ("NYC", "MTA", "NYCHA") else w.capitalize() for w in s.split())
 
 
+def suspect(row, g):
+    """Suspect description as NYPD recorded it: age group, race, sex; blank parts when unknown."""
+    bad = {"", "(NULL)", "UNKNOWN", "NULL", "U"}
+    age = g(row, "susp_age_group").strip().upper()
+    age = age if re.fullmatch(r"<18|18-24|25-44|45-64|65\+", age) else ""
+    race = g(row, "susp_race").strip().upper()
+    race = "" if race in bad else title(race).replace("Amer ", "American ").replace("/alaskan", "/Alaskan")
+    sex = {"M": "Male", "F": "Female", "L": "Female", "D": "Other", "E": "Other", "I": "Other"}.get(g(row, "susp_sex").strip().upper(), "")
+    return "|".join([age, race, sex])
+
+
 def main():
     req = urllib.request.Request(CSV_URL, headers={"User-Agent": UA})
     raw = []
@@ -59,7 +70,7 @@ def main():
         rd = csv.DictReader(text)
         cols = {c.lower(): c for c in rd.fieldnames or []}
         need = ["cmplnt_num", "rpt_dt", "cmplnt_fr_dt", "cmplnt_fr_tm", "ofns_desc", "pd_desc", "law_cat_cd",
-                "boro_nm", "addr_pct_cd", "prem_typ_desc", "latitude", "longitude"]
+                "boro_nm", "addr_pct_cd", "prem_typ_desc", "latitude", "longitude", "susp_age_group", "susp_race", "susp_sex"]
         miss = [c for c in need if c not in cols]
         if miss:
             sys.exit(f"CSV is missing columns {miss}: {rd.fieldnames}")
@@ -79,7 +90,7 @@ def main():
         sys.exit("no located complaints in the download")
     newest = max(r[0] for r in raw)
     cutoff = newest - dt.timedelta(days=KEEP_DAYS - 1)
-    types, areas, rows, seen = {}, {}, [], set()
+    types, areas, susps, rows, seen = {}, {}, {}, [], set()
     idx = lambda d, k: d.setdefault(k, len(d))
     for rep, lat, lng, row, g in raw:
         if rep < cutoff:
@@ -96,14 +107,14 @@ def main():
         pct = g(row, "addr_pct_cd").strip()
         area = f"{title(g(row, 'boro_nm'))} · Pct {pct}" if pct else title(g(row, "boro_nm"))
         rows.append([round(lat, 5), round(lng, 5), idx(types, t), rep.strftime("%Y%m%d"), occ_s,
-                     idx(areas, area), title(g(row, "prem_typ_desc"))])
+                     idx(areas, area), title(g(row, "prem_typ_desc")), idx(susps, suspect(row, g))])
     rows.sort(key=lambda r: r[3])
     prem = {}
     for r in rows:
         r[6] = idx(prem, r[6])
     out = {"newest": newest.isoformat(), "oldest": cutoff.isoformat(), "generated": dt.datetime.utcnow().isoformat() + "Z",
            "source": "NYPD Complaint Data Current (Year To Date), NYC Open Data 5uac-w243",
-           "types": list(types), "areas": list(areas), "premises": list(prem), "rows": rows}
+           "types": list(types), "areas": list(areas), "suspects": list(susps), "premises": list(prem), "rows": rows}
     os.makedirs("data", exist_ok=True)
     with open(OUT, "w") as f:
         json.dump(out, f, separators=(",", ":"))
