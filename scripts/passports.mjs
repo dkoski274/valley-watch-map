@@ -142,7 +142,7 @@ function parseTable(wikitext, nameToIso) {
     const name = fm ? fm[1].trim() : plain(c0);
     const iso = nameToIso(name);
     if (!iso) continue;
-    const req = plain(cellBody(cells[1]));
+    const req = plain(cellBody(cells[1])).replace(/^(?:(?:data-sort-value|style|class)\s*=\s*("[^"]*"|\S+)\s*\|?\s*)+/i, '').trim();
     const tier = tierOf(req);
     if (tier == null) continue;
     const stay = cells[2] ? plain(cellBody(cells[2])).replace(/\s*\(.*$/, '').slice(0, 40) : '';
