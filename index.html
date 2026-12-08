@@ -553,7 +553,7 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Launches: Launch Library 2. Aurora: NOAA SWPC. Reentries: Space Force TIP via sat.trackr.live. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. New York City: NYPD complaint data from NYC Open Data, published about quarterly, so it runs 1 to 3 months behind; the time window counts back from the newest date NYPD has published. Locations are at mid-block or the intersection, and NYPD leaves out the location of sensitive offenses like rape and murder. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Launches: Launch Library 2. Aurora: NOAA SWPC. Reentries: Space Force TIP via sat.trackr.live. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
@@ -866,6 +866,25 @@ const CRIME_SOURCES = [
       }
       return out;
     } },
+  { id:'nyc', name:'New York City', box:[[40.49,-74.26],[40.92,-73.70]], keepDays:95,
+    get through(){ return store.get('nyc-through', null); },
+    async load(days){
+      // NYPD's year-to-date complaint data, refreshed about quarterly and repackaged daily by scripts/nyc_crime.py.
+      // The file holds the newest ~95 days NYPD has published, so the time window counts back from that date, not today.
+      const r = await fetch('data/nyc.json?' + Math.floor(Date.now() / 36e5));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(), end = new Date(j.newest + 'T12:00'), since = new Date(end - (days - 1) * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+      const types = j.types.map(t => t.split('|'));
+      const when = s => s.length >= 12 ? Date.parse(`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T${s.slice(8,10)}:${s.slice(10,12)}`) : s ? Date.parse(`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}T12:00`) : null;
+      const out = [];
+      for (const [lat, lng, ti, rep, occ, ai, pi] of j.rows) {
+        if (rep < since) continue;
+        const [kind, ofns, pd, law] = types[ti] || [];
+        out.push({lat, lng, city:'New York', type:kind || 'Other', group:ofns, desc:[pd && pd !== ofns ? pd : '', law, j.premises[pi]].filter(Boolean).join(' · '), addr:'', when:when(occ) || when(rep), sev:'', area:j.areas[ai] || ''});
+      }
+      store.set('nyc-through', j.newest);
+      return out;
+    } },
   { id:'millcreek', name:'Mill Creek', box:[[47.82,-122.27],[47.90,-122.13]],
     async load(days){
       // weekly police blotter PDFs, parsed and placed daily by scripts/millcreek_blotter.py
@@ -941,6 +960,7 @@ function drawCrime(){
   const newest = Math.max(0, ...loaded.map(s => crimeData[s.id].at));
   let msg = loaded.length ? `${rows.length.toLocaleString()} reports · ${loaded.map(s => s.name).join(', ')}` : '';
   if (newest) msg += ` · updated ${hhmm(new Date(newest))}`;
+  for (const s of loaded) if (s.through && inView.includes(s)) msg += ` · ${s.name}: ${days > s.keepDays ? 'latest ~3 months' : days + ' days'} up to ${new Date(s.through + 'T12:00').toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'})}, the newest NYPD has published`;
   if (errs.length) msg += ` · couldn't reach ${errs.join(', ')}`;
   if (!inView.length) msg = (msg ? msg + ' · ' : '') + 'no crime feed for this area';
   if (busy && !msg) msg = 'Loading…';
@@ -982,7 +1002,7 @@ function drawHot(rows){
     const street = Object.entries(b.st).sort((x,y) => y[1] - x[1])[0]?.[0] || '';
     const label = b.area ? `${b.city} ${b.area}${street ? ' · near ' + street : ''}` : `${b.city} · ${street || 'area'}`;
     return `<button data-ll="${b.la/b.n},${b.lo/b.n}"><i style="width:${(b.n/max*100).toFixed(0)}%"></i><b>${esc(label)}</b><em>${b.n}</em></button>`;
-  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Everett, Mill Creek, Monroe, Portland, Kansas City or Memphis (Little Rock shows by district).</p>';
+  }).join('') || '<p class="note">No crime reports in view. Pan to Boise, King County, Everett, Mill Creek, Monroe, Portland, Kansas City, Memphis or New York City (Little Rock shows by district).</p>';
 }
 $('hot').addEventListener('click', e => { const b = e.target.closest('button'); if (b) map.flyTo(b.dataset.ll.split(',').map(Number), 15); });
 $('crimeDays').onchange = () => loadCrime(false);
