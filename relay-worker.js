@@ -14,6 +14,10 @@
 //                                     map can't reach Launch Library directly
 //   /swpc/FILE                      NOAA SWPC aurora forecast or Kp index JSON (two allowed files), cached 5 minutes
 //   /reentries                      predicted reentries in the next 7 days (sat.trackr.live), cached 1 hour
+//   /epic                           NASA EPIC latest whole-Earth photo list, cached 1 hour
+//   /apod                           NASA Astronomy Picture of the Day (uses the NASA_KEY secret if set, else DEMO_KEY), cached 1 hour
+//   /nasaimg?q=TEXT                 NASA Image Library search, images only, cached 6 hours
+//   /marsraw/m20 or /marsraw/msl    newest raw photos from Perseverance or Curiosity, cached 1 hour
 
 const SOURCES = (lat, lon, nm) => [
   `https://api.adsb.lol/v2/point/${lat}/${lon}/${nm}`,
@@ -144,7 +148,7 @@ async function classfd() {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     const m = url.pathname.match(/^\/point\/(-?\d{1,3}(?:\.\d+)?)\/(-?\d{1,3}(?:\.\d+)?)\/(\d{1,3})$/);
@@ -176,6 +180,24 @@ export default {
         return new Response(await r.text(), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + ttl } });
       } catch (e) { return json({ error: 'lookup failed' }, 502); }
     }
-    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad=, /gp/GROUP, /classfd, /launches, /swpc/FILE or /reentries' }, 404);
+    const SPACE = {
+      '/epic': ['https://epic.gsfc.nasa.gov/api/natural', 3600],
+      '/apod': [`https://api.nasa.gov/planetary/apod?api_key=${(env && env.NASA_KEY) || 'DEMO_KEY'}&thumbs=true`, 3600],
+      '/marsraw/m20': ['https://mars.nasa.gov/rss/api/?feed=raw_images&category=mars2020&feedtype=json&num=24&page=0&order=sol+desc', 3600],
+      '/marsraw/msl': ['https://mars.nasa.gov/api/v1/raw_image_items/?order=sol%20desc,instrument_sort%20asc&per_page=24&page=0&condition_1=msl:mission', 3600],
+    };
+    if (url.pathname === '/nasaimg') {
+      const q = (url.searchParams.get('q') || '').slice(0, 80);
+      SPACE['/nasaimg'] = [`https://images-api.nasa.gov/search?media_type=image&year_start=${new Date().getFullYear() - 1}&q=${encodeURIComponent(q)}`, 21600];
+    }
+    if (SPACE[url.pathname]) {
+      const [src, ttl] = SPACE[url.pathname];
+      try {
+        const r = await fetch(src, { headers: { 'User-Agent': 'valley-watch-map-relay', Accept: 'application/json' }, cf: { cacheTtl: ttl, cacheEverything: true } });
+        if (!r.ok) return json({ error: 'source returned ' + r.status }, 502);
+        return new Response(await r.text(), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + ttl } });
+      } catch (e) { return json({ error: 'lookup failed' }, 502); }
+    }
+    return json({ error: 'use /point/LAT/LON/NM, /sor?adr=&cty=&rad=, /gp/GROUP, /classfd, /launches, /swpc/FILE, /reentries, /epic, /apod, /nasaimg?q= or /marsraw/m20|msl' }, 404);
   },
 };

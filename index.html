@@ -46,6 +46,30 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
 @media(prefers-color-scheme:dark){.sw input:checked+span{background:var(--air)}}
 .sw input:checked+span::after{left:21px}
 .sub{padding:4px 0 10px 22px;display:grid;gap:8px}
+.eimgrow{display:flex;align-items:center;gap:8px}
+.eimgrow input[type=date]{flex:1}
+.eimgrow input[type=range]{flex:1}
+.mini{min-width:36px;min-height:34px;border:1px solid var(--line);background:none;color:inherit;border-radius:8px;font:inherit;font-size:18px;cursor:pointer}
+.spbox{padding:10px 0 12px}
+.sptabs{display:flex;flex-wrap:wrap;gap:6px}
+.sptabs button{font:inherit;font-size:13px;color:inherit;background:none;border:1px solid var(--line);border-radius:999px;padding:6px 11px;min-height:34px;cursor:pointer}
+.sptabs button[aria-pressed=true]{background:var(--chrome);border-color:var(--chrome);color:#fff}
+.sptabs.sub2{margin-top:6px}
+.sptabs.sub2 button{font-size:12px;padding:4px 9px;min-height:30px}
+.spview{margin-top:10px}
+.spimg{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#000;border-radius:8px;cursor:zoom-in}
+.spcap{font-size:13px;margin:6px 0 0}
+.spcap b{display:block;font-size:14px}
+.spgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.spgrid button{padding:0;border:0;background:#000;border-radius:6px;overflow:hidden;cursor:zoom-in;aspect-ratio:1}
+.spgrid img{width:100%;height:100%;object-fit:cover;display:block}
+.spnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px}
+#lbox{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.92);display:grid;grid-template-rows:minmax(0,1fr) auto;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));color:#eef1f4}
+#lbox[hidden]{display:none}
+#lbox img{width:100%;height:100%;object-fit:contain;min-height:0}
+#lbox .lbcap{max-width:900px;margin:10px auto 0;font-size:14px;max-height:30vh;overflow:auto}
+#lbox .lbcap b{font-size:16px;display:block}
+#lbox .lbx{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-width:44px;min-height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:22px;cursor:pointer}
 .lgroup{border-bottom:1px solid var(--line)}
 .lgroup>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 0;min-height:44px;font-weight:700;font-size:14px;color:var(--ink)}
 .lgroup>summary::-webkit-details-marker{display:none}
@@ -501,6 +525,32 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       </div>
     </details>
 
+    <details class="lgroup" id="grp-space">
+      <summary><span>Space images</span><em class="gcount" data-group="space"></em></summary>
+      <div class="layer">
+        <span class="dot" style="background:#3b82f6"></span>
+        <span class="lname">Satellite photo of Earth<span class="status" id="st-eimg">Off</span></span>
+        <label class="sw"><input type="checkbox" id="t-eimg"><span></span></label>
+      </div>
+      <div class="sub" id="sub-eimg" hidden>
+        <select id="eimgSensor" aria-label="Satellite camera">
+          <option value="VIIRS_NOAA20_CorrectedReflectance_TrueColor">NOAA-20 (early afternoon pass)</option>
+          <option value="VIIRS_SNPP_CorrectedReflectance_TrueColor">Suomi NPP (early afternoon pass)</option>
+          <option value="MODIS_Terra_CorrectedReflectance_TrueColor">Terra (morning pass)</option>
+        </select>
+        <div class="eimgrow"><button type="button" class="mini" id="eimgPrev" aria-label="Day before">‹</button><input type="date" id="eimgDate" aria-label="Photo date"><button type="button" class="mini" id="eimgNext" aria-label="Day after">›</button></div>
+        <label class="eimgrow">Opacity <input type="range" id="eimgOp" min="20" max="100" value="100" aria-label="Photo opacity"></label>
+        <p class="note">True-colour photos stitched from one day of polar satellite passes, from NASA's GIBS service. Smoke, snow, dust and clouds show as they looked that day. Sharp to about the size of a neighbourhood; today's picture fills in through the day, so yesterday is usually complete.</p>
+      </div>
+      <div class="spbox">
+        <div class="sptabs" id="spTabs" role="tablist">
+          <button data-v="sun" aria-pressed="true">Sun</button><button data-v="pnw">Pacific NW</button><button data-v="epic">Whole Earth</button><button data-v="apod">Picture of the day</button><button data-v="tel">Telescopes</button><button data-v="mars">Mars rovers</button>
+        </div>
+        <div id="spOpts" class="sptabs sub2"></div>
+        <div id="spView" class="spview"></div>
+      </div>
+    </details>
+
     <details class="lgroup" id="grp-places">
       <summary><span>Places &amp; people</span><em class="gcount" data-group="places"></em></summary>
       <div class="layer">
@@ -563,10 +613,11 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
       <label><button type="button" id="importBtn">Import</button><input type="file" id="importFile" hidden></label>
     </div>
 
-    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. New York City: NYPD complaint data from NYC Open Data, published about quarterly, so it runs 1 to 3 months behind; the time window counts back from the newest date NYPD has published. Locations are at mid-block or the intersection, and NYPD leaves out the location of sensitive offenses like rape and murder. Suspect age group, race and sex are as NYPD recorded them on the complaint, often from a victim's or witness's description; a suspect is not someone arrested or convicted, and many complaints list the suspect as unknown. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Launches: Launch Library 2. Aurora: NOAA SWPC. Reentries: Space Force TIP via sat.trackr.live. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
+    <p class="note" style="margin-top:14px">Crime: Boise Police public data, updated as BPD publishes it; the newest 10 days are held back and locations are snapped to the block. Caldwell, Nampa and Meridian don't publish a feed. Kansas City: KCPD crime data on data.kcmo.org, updated about weekly. Memphis: MPD Public Safety Incidents from the City of Memphis, updated daily; locations are rounded to about 100 m. Everett: Everett Police case reports on data.everettwa.gov, updated daily, at the 100-block; non-crime calls and sensitive case types are left off. Mill Creek: the police department's weekly blotter, placed at the 100-block; non-crime and sensitive calls are left off. Portland: PPB's offense data, published monthly about 30 days after each month ends, so the newest few weeks are missing; locations are at the 100-block. New York City: NYPD complaint data from NYC Open Data, published about quarterly, so it runs 1 to 3 months behind; the time window counts back from the newest date NYPD has published. Locations are at mid-block or the intersection, and NYPD leaves out the location of sensitive offenses like rape and murder. Suspect age group, race and sex are as NYPD recorded them on the complaint, often from a victim's or witness's description; a suspect is not someone arrested or convicted, and many complaints list the suspect as unknown. Little Rock: LRPD's weekly crime report, year-to-date counts per patrol district (no street-level data is published). Aircraft: adsb.lol. Satellites: CelesTrak orbit data. Space images: NASA GIBS, SDO, EPIC, APOD and Image Library; NOAA GOES-18 via NESDIS STAR; Mars rover raw images from NASA JPL. Launches: Launch Library 2. Aurora: NOAA SWPC. Reentries: Space Force TIP via sat.trackr.live. Radar: NWS NEXRAD via Iowa Mesonet. Weather and alerts: Open-Meteo and the National Weather Service.</p>
   </div>
 </aside>
 
+<div id="lbox" hidden role="dialog" aria-label="Image viewer"><img id="lbImg" alt=""><div class="lbcap" id="lbCap"></div><button class="lbx" id="lbX" aria-label="Close">×</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
@@ -3713,7 +3764,167 @@ for (const n of ['crime','air','wx','traf']) {
   $('t-'+n).onchange = () => toggle(n);
   toggle(n);
 }
-for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr', 'sat', 'lch', 'aur', 'rnt', 'inf', 'ucdp']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
+
+/* ---------- satellite photo of Earth: NASA GIBS daily true colour ---------- */
+map.createPane('eimg'); map.getPane('eimg').style.zIndex = 250;
+const eimgLayer = L.layerGroup();
+let eimgTiles = null;
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+(() => { const d = new Date(); d.setDate(d.getDate() - 1); $('eimgDate').value = store.get('eimgDate', '') && store.get('eimgDateSet', 0) > Date.now() - 6 * 36e5 ? store.get('eimgDate', '') : ymd(d); $('eimgDate').max = ymd(new Date()); })();
+$('eimgSensor').value = store.get('eimgSensor', 'VIIRS_NOAA20_CorrectedReflectance_TrueColor');
+$('eimgOp').value = store.get('eimgOp', 100);
+function drawEimg(){
+  if (!$('t-eimg').checked) return;
+  const layer = $('eimgSensor').value, date = $('eimgDate').value;
+  eimgLayer.clearLayers();
+  eimgTiles = L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`, {pane:'eimg', maxNativeZoom:9, maxZoom:19, opacity:$('eimgOp').value / 100, attribution:'Imagery: NASA GIBS'}).addTo(eimgLayer);
+  let errs = 0; eimgTiles.on('tileerror', () => { if (++errs === 6) $('st-eimg').textContent = 'Some tiles missing for this date'; });
+  const d = new Date(date + 'T12:00');
+  $('st-eimg').textContent = $('eimgSensor').selectedOptions[0].textContent.split(' (')[0] + ' · ' + d.toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'});
+}
+$('t-eimg').addEventListener('change', () => { const on = $('t-eimg').checked; hazToggle('eimg', on, drawEimg, [eimgLayer]); });
+$('eimgSensor').onchange = () => { store.set('eimgSensor', $('eimgSensor').value); drawEimg(); };
+$('eimgDate').onchange = () => { store.set('eimgDate', $('eimgDate').value); store.set('eimgDateSet', Date.now()); drawEimg(); };
+const eimgStep = n => { const d = new Date($('eimgDate').value + 'T12:00'); d.setDate(d.getDate() + n); if (ymd(d) > $('eimgDate').max) return; $('eimgDate').value = ymd(d); $('eimgDate').onchange(); };
+$('eimgPrev').onclick = () => eimgStep(-1); $('eimgNext').onclick = () => eimgStep(1);
+$('eimgOp').oninput = () => { store.set('eimgOp', +$('eimgOp').value); if (eimgTiles) eimgTiles.setOpacity($('eimgOp').value / 100); };
+
+/* ---------- space images panel ---------- */
+const lbox = $('lbox');
+function openLb(src, title, text, link){
+  $('lbImg').src = src; $('lbImg').alt = title || '';
+  $('lbCap').innerHTML = `<b>${esc(title || '')}</b>${text ? `<p style="margin:6px 0 0">${esc(text)}</p>` : ''}${link ? `<p style="margin:6px 0 0"><a href="${esc(link)}" target="_blank" rel="noopener" style="color:#8fc8ff">Source</a></p>` : ''}`;
+  lbox.hidden = false; $('lbX').focus();
+}
+const closeLb = () => { lbox.hidden = true; $('lbImg').removeAttribute('src'); };
+$('lbX').onclick = closeLb; lbox.addEventListener('click', e => { if (e.target === lbox || e.target.id === 'lbImg') closeLb(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !lbox.hidden) closeLb(); });
+const httpsOnly = u => (typeof u === 'string' && /^https:\/\//.test(u)) ? u : (typeof u === 'string' && /^http:\/\//.test(u) ? u.replace(/^http:/, 'https:') : '');
+async function spJson(urls){
+  let err;
+  for (const u of urls) { try { const r = await fetchT(u, 25000, 1); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } catch(e) { err = e; } }
+  throw err;
+}
+const relayUrl = p => { const r = store.get('relay', ''); return r ? [r + p] : []; };
+let spTab = store.get('spTab', 'sun'), spOpt = {}, spSeq = 0;
+const SP_OPTS = {
+  sun:[['HMIIC', 'Visible light'], ['0171', 'Corona loops'], ['0304', 'Flares and prominences'], ['0193', 'Hot corona']],
+  pnw:[['GEOCOLOR', 'True colour'], ['13', 'Infrared'], ['loop', 'Animated loop']],
+  tel:[['James Webb Space Telescope', 'Webb'], ['Hubble Space Telescope', 'Hubble'], ['Chandra X-ray Observatory', 'Chandra']],
+  mars:[['m20', 'Perseverance'], ['msl', 'Curiosity']]
+};
+const spMsg = t => `<p class="note">${esc(t)}</p>`;
+function spImg(src, big, title, text, link, alt){
+  const v = $('spView');
+  v.innerHTML = `<img class="spimg" alt="${esc(alt || title || '')}"><div class="spcap"><b>${esc(title || '')}</b><span class="note">${esc(text || '')}</span></div>`;
+  const im = v.querySelector('img'); im.src = src;
+  im.onerror = () => { v.querySelector('.spcap .note').textContent = "That image didn't load. The source may be down or blocking it; try again later."; };
+  im.onclick = () => openLb(big || src, title, text, link);
+}
+async function spRender(){
+  const my = ++spSeq, v = $('spView'), opts = SP_OPTS[spTab] || [];
+  document.querySelectorAll('#spTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === spTab));
+  const o = spOpt[spTab] || (opts[0] && opts[0][0]);
+  $('spOpts').innerHTML = opts.map(([k, l]) => `<button data-k="${esc(k)}" aria-pressed="${k === o}">${esc(l)}</button>`).join('');
+  const bust = Math.floor(Date.now() / 6e5);
+  if (spTab === 'sun') {
+    const txt = {HMIIC:'The Sun in ordinary light: dark spots are sunspots, where flares start.', '0171':'Extreme ultraviolet at about a million degrees, showing magnetic loops in the corona.', '0304':'Ultraviolet showing the layer where flares and prominences erupt.', '0193':'Ultraviolet at the hot outer corona; dark patches are coronal holes, which send fast solar wind towards Earth and can stir up aurora.'}[o];
+    return spImg(`https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_${o}.jpg?t=${bust}`, `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_2048_${o}.jpg?t=${bust}`, 'The Sun right now', txt + ' NASA Solar Dynamics Observatory, updated every few minutes.', 'https://sdo.gsfc.nasa.gov/data/', 'Latest image of the Sun from NASA SDO');
+  }
+  if (spTab === 'pnw') {
+    const base = 'https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/pnw/';
+    if (o === 'loop') return spImg(`${base}GEOCOLOR/GOES18-PNW-GEOCOLOR-600x600.gif?t=${bust}`, `${base}GEOCOLOR/GOES18-PNW-GEOCOLOR-600x600.gif?t=${bust}`, 'Pacific Northwest, last few hours', 'GOES-18 (GOES West) weather satellite loop. Southwest Idaho is in the lower right.', 'https://www.star.nesdis.noaa.gov/goes/sector.php?sat=G18&sector=pnw', 'GOES-18 Pacific Northwest animation');
+    return spImg(`${base}${o}/600x600.jpg?t=${bust}`, `${base}${o}/1200x1200.jpg?t=${bust}`, o === '13' ? 'Pacific Northwest, infrared' : 'Pacific Northwest right now', (o === '13' ? 'Cloud-top temperatures, day or night: the colder (higher) the cloud, the brighter. ' : 'True colour by day, city lights and fog by night. ') + 'GOES-18 weather satellite, new image every 5 minutes. Southwest Idaho is in the lower right.', 'https://www.star.nesdis.noaa.gov/goes/sector.php?sat=G18&sector=pnw', 'GOES-18 Pacific Northwest image');
+  }
+  if (spTab === 'epic') {
+    v.innerHTML = spMsg('Loading the latest whole-Earth photos…');
+    try {
+      const c = store.get('epic', null);
+      const list = c && Date.now() - c.at < 2 * 36e5 ? c.data : await spJson(['https://epic.gsfc.nasa.gov/api/natural', 'https://api.nasa.gov/EPIC/api/natural?api_key=DEMO_KEY', ...relayUrl('/epic')]);
+      if (my !== spSeq) return;
+      if (!Array.isArray(list) || !list.length) throw new Error('no photos listed');
+      store.set('epic', {at:Date.now(), data:list.map(x => ({image:String(x.image), date:String(x.date), lat:x.centroid_coordinates && +x.centroid_coordinates.lat, lon:x.centroid_coordinates && +x.centroid_coordinates.lon}))});
+      const items = store.get('epic', {data:[]}).data; let i = items.length - 1;
+      const show = () => {
+        const x = items[i], d = x.date.slice(0, 10).split('-'), name = x.image.replace(/[^\w.-]/g, '');
+        const url = `https://epic.gsfc.nasa.gov/archive/natural/${d[0]}/${d[1]}/${d[2]}/jpg/${name}.jpg`;
+        const when = new Date(x.date.replace(' ', 'T') + 'Z');
+        spImg(url, url, 'Earth from a million miles', `Taken ${when.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})} by NASA's EPIC camera on the DSCOVR spacecraft${isFinite(x.lat) ? `, centred near ${Math.abs(x.lat).toFixed(0)}°${x.lat >= 0 ? 'N' : 'S'} ${Math.abs(x.lon).toFixed(0)}°${x.lon >= 0 ? 'E' : 'W'}` : ''}.`, 'https://epic.gsfc.nasa.gov/', 'Full-disk photo of Earth from DSCOVR EPIC');
+        const nav = document.createElement('div'); nav.className = 'spnav';
+        nav.innerHTML = `<button class="mini" aria-label="Earlier photo">‹</button><span>${i + 1} of ${items.length}, newest set</span><button class="mini" aria-label="Later photo">›</button>`;
+        const [a, b] = nav.querySelectorAll('button'); a.disabled = i === 0; b.disabled = i === items.length - 1;
+        a.onclick = () => { i--; show(); }; b.onclick = () => { i++; show(); };
+        $('spView').append(nav);
+      };
+      show();
+    } catch(e) { if (my === spSeq) v.innerHTML = spMsg("Couldn't load the EPIC photo list: " + e.message + (store.get('relay', '') ? '' : '. Setting up your relay may fix this.')); }
+    return;
+  }
+  if (spTab === 'apod') {
+    v.innerHTML = spMsg('Loading today’s picture…');
+    try {
+      const today = ymd(new Date()), c = store.get('apod', null);
+      const j = c && c.day === today ? c.data : await spJson(['https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY&thumbs=true', ...relayUrl('/apod')]);
+      if (my !== spSeq) return;
+      if (!j || !j.title) throw new Error('no picture returned');
+      const d = {title:String(j.title), date:String(j.date || ''), text:String(j.explanation || ''), url:httpsOnly(j.url), hd:httpsOnly(j.hdurl), thumb:httpsOnly(j.thumbnail_url), type:String(j.media_type || 'image'), credit:String(j.copyright || '').trim()};
+      store.set('apod', {day:today, data:j});
+      const page = d.date ? `https://apod.nasa.gov/apod/ap${d.date.slice(2).replace(/-/g, '')}.html` : 'https://apod.nasa.gov/';
+      if (d.type === 'image' && d.url) spImg(d.url, d.hd || d.url, d.title, (d.credit ? 'Credit: ' + d.credit + '. ' : '') + d.text.slice(0, 280) + (d.text.length > 280 ? '… (tap the picture for more)' : ''), page, d.title);
+      else v.innerHTML = `${d.thumb ? `<img class="spimg" src="${esc(d.thumb)}" alt="${esc(d.title)}">` : ''}<div class="spcap"><b>${esc(d.title)}</b><span class="note">Today's pick is a video. </span><a href="${esc(page)}" target="_blank" rel="noopener">Watch it on the APOD site</a></div>`;
+      if (d.type === 'image') { const im = v.querySelector('img'); if (im) im.onclick = () => openLb(d.hd || d.url, d.title, (d.credit ? 'Credit: ' + d.credit + '. ' : '') + d.text, page); }
+    } catch(e) { if (my === spSeq) v.innerHTML = spMsg("Couldn't load NASA's Astronomy Picture of the Day: " + e.message + '. The shared demo key allows only a few requests an hour.'); }
+    return;
+  }
+  if (spTab === 'tel') {
+    v.innerHTML = spMsg('Loading recent ' + o + ' images…');
+    try {
+      const key = 'tel-' + o, c = store.get(key, null);
+      let items = c && Date.now() - c.at < 12 * 36e5 ? c.data : null;
+      if (!items) {
+        const q = encodeURIComponent(o);
+        const j = await spJson([`https://images-api.nasa.gov/search?q=${q}&media_type=image&year_start=${new Date().getFullYear() - 1}`, ...relayUrl('/nasaimg?q=' + q)]);
+        items = ((j.collection && j.collection.items) || []).map(it => { const d = (it.data || [])[0] || {}, l = (it.links || []).find(x => x.render === 'image' || /thumb/.test(x.href || '')) || {}; return {title:String(d.title || ''), date:String(d.date_created || ''), text:String(d.description || '').replace(/<[^>]+>/g, '').slice(0, 900), id:String(d.nasa_id || ''), thumb:httpsOnly(l.href)}; })
+          .filter(x => x.thumb).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12);
+        store.set(key, {at:Date.now(), data:items});
+      }
+      if (my !== spSeq) return;
+      if (!items.length) { v.innerHTML = spMsg('No recent images found.'); return; }
+      v.innerHTML = `<div class="spgrid">${items.map((x, k) => `<button data-k="${k}" title="${esc(x.title)}"><img loading="lazy" src="${esc(x.thumb)}" alt="${esc(x.title)}"></button>`).join('')}</div><p class="note">Recent images from NASA's Image Library. Tap one to see it large.</p>`;
+      v.querySelectorAll('.spgrid button').forEach(b => b.onclick = () => { const x = items[+b.dataset.k]; openLb(x.thumb.replace(/~thumb\.jpg$/, '~large.jpg'), x.title, (x.date ? new Date(x.date).toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'}) + '. ' : '') + x.text, x.id ? `https://images.nasa.gov/details/${encodeURIComponent(x.id)}` : ''); const im = $('lbImg'); im.onerror = () => { im.onerror = null; im.src = x.thumb; }; });
+    } catch(e) { if (my === spSeq) v.innerHTML = spMsg("Couldn't search NASA's Image Library: " + e.message); }
+    return;
+  }
+  if (spTab === 'mars') {
+    v.innerHTML = spMsg('Loading the newest raw rover photos…');
+    try {
+      const key = 'mraw-' + o, c = store.get(key, null);
+      let items = c && Date.now() - c.at < 2 * 36e5 ? c.data : null;
+      if (!items) {
+        if (o === 'm20') {
+          const j = await spJson(['https://mars.nasa.gov/rss/api/?feed=raw_images&category=mars2020&feedtype=json&num=24&page=0&order=sol+desc', ...relayUrl('/marsraw/m20')]);
+          items = (j.images || []).map(x => ({src:httpsOnly((x.image_files && (x.image_files.medium || x.image_files.small)) || ''), big:httpsOnly((x.image_files && (x.image_files.large || x.image_files.full_res)) || ''), sol:x.sol, cam:String((x.camera && (x.camera.instrument || x.camera.camera_model_component_list)) || ''), when:String(x.date_taken_utc || ''), title:String(x.title || '')}));
+        } else {
+          const j = await spJson(['https://mars.nasa.gov/api/v1/raw_image_items/?order=sol%20desc,instrument_sort%20asc&per_page=24&page=0&condition_1=msl:mission', ...relayUrl('/marsraw/msl')]);
+          items = (j.items || []).map(x => ({src:httpsOnly(x.https_url || x.url || ''), big:httpsOnly(x.https_url || x.url || ''), sol:x.sol, cam:String(x.instrument || ''), when:String(x.date_taken || ''), title:String(x.title || '')}));
+        }
+        items = items.filter(x => x.src).slice(0, 12);
+        store.set(key, {at:Date.now(), data:items});
+      }
+      if (my !== spSeq) return;
+      if (!items.length) { v.innerHTML = spMsg('No new raw images listed.'); return; }
+      const sol = items[0].sol, when = items[0].when ? new Date(items[0].when).toLocaleDateString([], {month:'short', day:'numeric'}) : '';
+      v.innerHTML = `<div class="spgrid">${items.map((x, k) => `<button data-k="${k}"><img loading="lazy" src="${esc(x.src)}" alt="${esc(x.cam + ' image, sol ' + x.sol)}"></button>`).join('')}</div><p class="note">Newest raw, unprocessed photos: sol ${esc(sol)}${when ? ' (' + esc(when) + ')' : ''}, from NASA JPL.${o === 'm20' ? ' Perseverance has sent few new pictures since its radio fault on Oct 30.' : ''}</p>`;
+      v.querySelectorAll('.spgrid button').forEach(b => b.onclick = () => { const x = items[+b.dataset.k]; openLb(x.big || x.src, (o === 'm20' ? 'Perseverance' : 'Curiosity') + ', sol ' + x.sol, x.cam + (x.when ? ', ' + new Date(x.when).toLocaleString() : ''), ''); });
+    } catch(e) { if (my === spSeq) v.innerHTML = spMsg("Couldn't load rover photos: " + e.message + (store.get('relay', '') ? '' : '. Setting up your relay may fix this.')); }
+  }
+}
+$('spTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; spTab = b.dataset.v; store.set('spTab', spTab); spRender(); });
+$('spOpts').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; spOpt[spTab] = b.dataset.k; spRender(); });
+$('grp-space').addEventListener('toggle', () => { if ($('grp-space').open && !$('spView').childElementCount) spRender(); });
+setInterval(() => { if ($('grp-space').open && !document.hidden && (spTab === 'sun' || spTab === 'pnw')) spRender(); }, 10 * 6e4);
+
+for (const n of ['fire', 'eq', 'aq', 'riv', 'tfr', 'risk', 'gr', 'sat', 'lch', 'aur', 'rnt', 'eimg', 'inf', 'ucdp']) if (store.get('on-' + n, false)) { $('t-' + n).checked = true; $('t-' + n).dispatchEvent(new Event('change')); }
 if (store.get('on-fbi', false)) { $('t-fbi').checked = true; $('sub-fbi').hidden = false; fbiLayer.addTo(map); loadFbi(); }
 if (store.get('on-cen', false)) { $('t-cen').checked = true; $('sub-cen').hidden = false; cenLayer.addTo(map); loadCensus(); }
 if (store.get('on-ctry', false)) { $('t-ctry').checked = true; $('sub-ctry').hidden = false; ctryLayer.addTo(map); drawCountries(); }
