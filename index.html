@@ -430,8 +430,9 @@ button.on{background:var(--pin);color:#fff;border-color:var(--pin)}
         <label class="row"><input type="checkbox" id="inf-pipes"> Oil &amp; gas pipelines</label>
         <label class="row"><input type="checkbox" id="inf-hosp"> Hospitals</label>
         <label class="row"><input type="checkbox" id="inf-dc" checked> Data centers</label>
+        <label class="row"><input type="checkbox" id="inf-alpr"> License plate cameras (Flock &amp; others)</label>
         <div class="cenkey" id="infKey"></div>
-        <p class="note">Power plants and dams are worldwide; the rest is US only. Outside the US, power plants are from Global Energy Monitor (August 2026; operating and under construction, hollow dots are being built) and dams from Global Dam Watch. In the US: power plants (1 MW and up) and pipelines from the Energy Information Administration; transmission lines from the federal HIFLD data (zoom in; 230 kV and up until you're close); dams from the Army Corps of Engineers' National Inventory of Dams, where the hazard rating is what failure would cause downstream, not the dam's condition (zoom in for all dams; zoomed out only high-hazard dams show); wastewater plants from EPA's permit records; hospitals from HIFLD (2018). Data centers are worldwide, from OpenStreetMap, refreshed weekly (community-mapped, so coverage is uneven and some sites are missing). Drinking-water treatment plants and substations aren't published nationally, for security reasons. Tap anything for details.</p>
+        <p class="note">Power plants and dams are worldwide; the rest is US only. Outside the US, power plants are from Global Energy Monitor (August 2026; operating and under construction, hollow dots are being built) and dams from Global Dam Watch. In the US: power plants (1 MW and up) and pipelines from the Energy Information Administration; transmission lines from the federal HIFLD data (zoom in; 230 kV and up until you're close); dams from the Army Corps of Engineers' National Inventory of Dams, where the hazard rating is what failure would cause downstream, not the dam's condition (zoom in for all dams; zoomed out only high-hazard dams show); wastewater plants from EPA's permit records; hospitals from HIFLD (2018). Data centers are worldwide, from OpenStreetMap, refreshed weekly (community-mapped, so coverage is uneven and some sites are missing). License plate cameras (ALPRs) are from OpenStreetMap, mapped by volunteers largely through the DeFlock project and refreshed weekly; they show from city zoom in, and many cameras aren't mapped yet. Drinking-water treatment plants and substations aren't published nationally, for security reasons. Tap anything for details.</p>
       </div>
     </details>
 
@@ -2709,6 +2710,7 @@ const INF_GLYPH = {
   dam:'<path d="M4 5h5.2l2.3 14H4z" fill="currentColor"/><path d="M13.2 10.2c1.2-1.2 2.4 1.2 3.6 0s2.4 1.2 3.6 0M13.2 14.6c1.2-1.2 2.4 1.2 3.6 0s2.4 1.2 3.6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
   water:'<path d="M12 3.5c2.8 3.8 5.6 7 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-3.4 2.8-6.6 5.6-10.4z" fill="currentColor"/>',
   hosp:'<path d="M10 5h4v5h5v4h-5v5h-4v-5H5v-4h5z" fill="currentColor"/>',
+  alpr:'<path d="M4 8.5a1.5 1.5 0 0 1 1.5-1.5h10a1.5 1.5 0 0 1 1.5 1.5v1l3-1.6v6.2l-3-1.6v1a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 4 13.5z" fill="currentColor"/><path d="M9 15v3.5M6.5 18.5h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
   dc:'<rect x="6" y="5" width="12" height="4" rx="1" fill="currentColor"/><rect x="6" y="10" width="12" height="4" rx="1" fill="currentColor"/><rect x="6" y="15" width="12" height="4" rx="1" fill="currentColor"/>',
 };
 const infBadge = (glyph, fill, size = 22, hollow = false) => L.divIcon({className:'', iconSize:[size, size], iconAnchor:[size / 2, size / 2],
@@ -2774,6 +2776,25 @@ INF.dc = {label:'data centers', world:true, minZoom:5, get: box => dcFetch(box),
     return L.marker(ll, {icon:infBadge('dc', '#3b5bdb', 20), pane:'infra'}).bindTooltip(name + (p.operator && p.operator !== name ? ' · ' + p.operator : ''), {direction:'top'})
       .bindPopup(() => `<div class="pp ctrypop"><b>${esc(name)}</b><span class="note">Data center</span>` + infRows([['Operator', p.operator && p.operator !== name ? p.operator : ''], ['Owner', p.owner], ['Address', addr], ['Power', p['plant:output:electricity'] || p.power_capacity || ''], ['Floors', p['building:levels']]])
         + (web ? `<a href="${esc(web)}" target="_blank" rel="noopener">Website</a> ` : '') + `<a href="https://www.openstreetmap.org/${esc(p._osm)}" target="_blank" rel="noopener">OpenStreetMap</a><span class="note">Source: OpenStreetMap contributors. Community-mapped, so it can be incomplete or out of date.</span></div>`, {maxWidth:300}); } };
+/* license plate readers: OpenStreetMap (DeFlock), weekly snapshot by scripts/alpr.py */
+let alprAll = null;
+async function alprFetch(box){
+  if (!alprAll) alprAll = fetchT('data/alpr.json?' + Math.floor(Date.now() / 36e5), 30000).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(j => j.rows.map(([lat, lng, id, mi, oi, dir, mount]) => ({type:'Feature', geometry:{type:'Point', coordinates:[lng, lat]},
+      properties:{maker:j.makers[mi] || '', operator:j.operators[oi] || '', dir, mount, _osm:({n:'node', w:'way', r:'relation'})[id[0]] + '/' + id.slice(1)}})))
+    .catch(e => { alprAll = null; throw e; });
+  const all = await alprAll, [w, s, e, n] = box;
+  return all.filter(f => { const [x, y] = f.geometry.coordinates; return y >= s && y <= n && x >= w && x <= e; }).slice(0, 3000);
+}
+const ALPR_DIRS = {N:0, NNE:22.5, NE:45, ENE:67.5, E:90, ESE:112.5, SE:135, SSE:157.5, S:180, SSW:202.5, SW:225, WSW:247.5, W:270, WNW:292.5, NW:315, NNW:337.5};
+const alprFacing = d => { d = String(d || '').trim(); if (!d) return ''; const deg = d.split(/[;,]/).map(x => ALPR_DIRS[x.trim().toUpperCase()] ?? parseFloat(x)).filter(x => isFinite(x));
+  const name = a => ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(((a % 360) + 360) % 360 / 45) % 8];
+  return deg.length ? deg.map(a => `${name(a)} (${Math.round(a)}°)`).join(', ') : d; };
+INF.alpr = {label:'license plate cameras', world:true, minZoom:11, get: box => alprFetch(box),
+  draw: (f, ll) => { const p = f.properties, flock = p.maker === 'Flock Safety', col = flock ? '#5f3dc4' : '#495057';
+    return L.marker(ll, {icon:infBadge('alpr', col, 18), pane:'infra'}).bindTooltip(`License plate camera${p.maker ? ' · ' + p.maker : ''}${p.operator ? ' · ' + p.operator : ''}`, {direction:'top'})
+      .bindPopup(() => `<div class="pp ctrypop"><b>License plate camera</b><span class="note">Automated license plate reader (ALPR)</span>` + infRows([['Maker', p.maker || 'Not recorded'], ['Operated by', p.operator], ['Facing', alprFacing(p.dir)], ['Mounted on', titleCase(String(p.mount || '').replace(/_/g, ' '))]])
+        + `<a href="https://www.openstreetmap.org/${esc(p._osm)}" target="_blank" rel="noopener">OpenStreetMap</a> <a href="https://deflock.me/map" target="_blank" rel="noopener">DeFlock map</a><span class="note">Source: OpenStreetMap contributors, largely via DeFlock. Volunteer-mapped, so some cameras are missing or out of date.</span></div>`, {maxWidth:300}); } };
 const GEM_COL = {coal:'#495057', 'oil/gas':'#f08c00', nuclear:'#e03131', hydropower:'#1c7ed6', wind:'#20c997', 'utility-scale solar':'#fab005', bioenergy:'#5c940d', geothermal:'#d9480f'};
 const INF_WORLD = {
   power: {url:'https://services7.arcgis.com/xuAg12SDp2ow0Fb8/arcgis/rest/services/GEM_Integrated_Power_Aug2026/FeatureServer/0', minZoom:4,
@@ -2834,6 +2855,7 @@ async function loadInf(){
   row(b('water', '#0b7285'), 'Wastewater treatment');
   row(b('hosp', '#c92a2a'), 'Hospital');
   row(b('dc', '#3b5bdb'), 'Data center');
+  row(b('alpr', '#5f3dc4') + b('alpr', '#495057'), 'License plate camera: Flock / other or unknown maker');
   row(line('#c2255c') + line('#e8590c') + line('#f59f00'), 'Transmission: 500+ / 345 / 230 kV');
   row(line('#f08c00', 1) + line('#212529', 1), 'Gas / oil pipeline');
 }
