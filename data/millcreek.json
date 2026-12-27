@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-26T21:03:29Z",
+"updated": "2026-12-27T21:34:07Z",
 "done": [
 "https://millcreekwa.gov/sites/default/files/2025-12/11-21-25-11-27-25-blotter.pdf",
 "https://millcreekwa.gov/sites/default/files/2025-12/11-28-25-12-04-25-blotter.pdf",
@@ -1267,46 +1267,6 @@
 ]
 },
 "rows": [
-{
-"when": "2025-11-21T09:08:00",
-"type": "Assault / domestic",
-"cat": "Person",
-"num": "2025-00020810",
-"loc": "2100 BLK 158TH ST SE",
-"note": "Officers took a report of a domestic disturbance that occurred in the 2100 block of 158th Street SE",
-"lat": 47.85484,
-"lng": -122.20406
-},
-{
-"when": "2025-11-21T10:08:00",
-"type": "Burglary",
-"cat": "Property",
-"num": "2025-00020812",
-"loc": "2700 BLK 144TH CT SE",
-"note": "Officers took a report of a burglary that took place in the 2700 block of 144th Street SE.",
-"lat": 47.86646,
-"lng": -122.19601
-},
-{
-"when": "2025-11-21T14:15:00",
-"type": "Assault / domestic",
-"cat": "Person",
-"num": "2025-00020829",
-"loc": "1200 BLK MILL CREEK BLVD",
-"note": "Officers took a report of a domestic disturbance at 1200 Block of Mill Creek Boulevard.",
-"lat": 47.85499,
-"lng": -122.21691
-},
-{
-"when": "2025-11-21T15:21:00",
-"type": "Assault / domestic",
-"cat": "Person",
-"num": "2025-00020832",
-"loc": "14500 BLK NORTH CREEK DR",
-"note": "Officers responded to a verbal domestic near the 14500 block of North Creek Drive.",
-"lat": 47.86633,
-"lng": -122.22031
-},
 {
 "when": "2025-11-22T01:24:00",
 "type": "Warrant arrest",
