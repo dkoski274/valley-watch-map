@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-27T21:34:07Z",
+"updated": "2026-12-29T01:13:59Z",
 "done": [
 "https://millcreekwa.gov/sites/default/files/2025-12/11-21-25-11-27-25-blotter.pdf",
 "https://millcreekwa.gov/sites/default/files/2025-12/11-28-25-12-04-25-blotter.pdf",
@@ -1267,46 +1267,6 @@
 ]
 },
 "rows": [
-{
-"when": "2025-11-22T01:24:00",
-"type": "Warrant arrest",
-"cat": "Society",
-"num": "2025-00020860",
-"loc": "3900 BLK 132ND ST SE",
-"note": "Officers contacted a suspicious vehicle at the 3900 block of 132nd Street SE. Subsequently, a male was booked into Lynnwood Jail for his warrant.",
-"lat": 47.87784,
-"lng": -122.17998
-},
-{
-"when": "2025-11-22T11:42:00",
-"type": "Theft",
-"cat": "Property",
-"num": "2025-00020882",
-"loc": "13300 BLK 46TH AVE SE",
-"note": "Officers took a report of a theft that occurred in the 13300 block of 46th Avenue SE.",
-"lat": 47.87645,
-"lng": -122.17076
-},
-{
-"when": "2025-11-23T18:01:00",
-"type": "Disorder",
-"cat": "Society",
-"num": "2025-00020943",
-"loc": "16300 BLK BOTHELL EVERETT HWY",
-"note": "Officers responded to a disturbance located near the 16300 block of Bothell- Everett Highway, Mill Creek.",
-"lat": 47.85076,
-"lng": -122.21818
-},
-{
-"when": "2025-11-23T18:34:00",
-"type": "Assault / domestic",
-"cat": "Person",
-"num": "2025-00020944",
-"loc": "1300 BLK MILL CREEK BLVD",
-"note": "Officers responded to a disturbance located near the 1300 block of Mill Creek Boulevard. It was found there was a domestic assault that had occurred, and one female was booked into Snohomish County Jail.",
-"lat": 47.85518,
-"lng": -122.21581
-},
 {
 "when": "2025-11-24T02:25:00",
 "type": "DUI",
