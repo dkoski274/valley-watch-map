@@ -1,12 +1,13 @@
 {
-"updated": "2026-12-27T20:48:28Z",
+"updated": "2026-12-29T00:41:11Z",
 "done": [
 "4254",
 "4255",
 "4257",
 "4265",
 "4266",
-"4267"
+"4267",
+"4281"
 ],
 "geo": {
 "17700 147TH ST SE": [
@@ -558,6 +559,70 @@
 "SR 2 / SR 522": [
 47.85523,
 -121.97133
+],
+"WOODS CREEK RD / OAKS ST": [
+47.86089,
+-121.96504
+],
+"TESTER RD / OLD TESTER RD": [
+47.84799,
+-122.00627
+],
+"13800 FRYELANDS BLVD SE": [
+47.87211,
+-122.00846
+],
+"W MAIN ST / PEARSON LN": [
+47.85029,
+-121.99897
+],
+"300 SHORT COLUMBIA ST": [
+47.85538,
+-121.97442
+],
+"17300 BEATON RD SE": [
+47.86522,
+-121.99889
+],
+"19100 TJERNE PL SE": [
+47.86138,
+-121.97266
+],
+"200 N LEWIS ST": [
+47.85689,
+-121.97085
+],
+"16700 177TH AVE SE": [
+47.84475,
+-121.99191
+],
+"BLUEBERRY LN SE / N KELSEY ST": [
+47.85888,
+-121.97735
+],
+"13900 FRYELANDS BLVD SE": [
+47.87182,
+-122.00873
+],
+"13300 CHAIN LAKE RD": [
+47.87676,
+-121.96396
+],
+"146TH ST SE / 167TH AVE SE": [
+47.86468,
+-122.00624
+],
+"600 PARK LN": [
+47.85447,
+-121.98265
+],
+"16500 167TH ST SE": [
+47.84662,
+-122.00908
+],
+"100 S FERRY AVE": [
+47.85565,
+-121.96941
 ]
 },
 "rows": [
@@ -2790,6 +2855,476 @@
 "note": "Male cited for Driving While License Suspended.",
 "lat": 47.85523,
 "lng": -121.97133
+},
+{
+"when": "2026-12-16T13:59:00",
+"type": "Theft",
+"cat": "Property",
+"num": "2026-00022095",
+"loc": "WOODS CREEK RD / OAKS ST",
+"note": "Theft of equipment.",
+"lat": 47.86089,
+"lng": -121.96504
+},
+{
+"when": "2026-12-16T16:15:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022105",
+"loc": "SR 2 / FRYELANDS BLVD SE",
+"note": "Hit & run collision.",
+"lat": 47.8747,
+"lng": -122.01342
+},
+{
+"when": "2026-12-16T22:06:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022116",
+"loc": "18800 BLK SR 2",
+"note": "Male cited for Driving While License Suspended.",
+"lat": 47.86096,
+"lng": -121.97835
+},
+{
+"when": "2026-12-16T22:54:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022122",
+"loc": "19000 BLK LENTON PL SE",
+"note": "Male trespassed.",
+"lat": 47.86095,
+"lng": -121.97455
+},
+{
+"when": "2026-12-17T04:12:00",
+"type": "Assault",
+"cat": "Person",
+"num": "2026-00022130",
+"loc": "TESTER RD / OLD TESTER RD",
+"note": "Assisted SCSO with the arrest of an Assault with a Weapon suspect.",
+"lat": 47.84799,
+"lng": -122.00627
+},
+{
+"when": "2026-12-17T08:58:00",
+"type": "Assault",
+"cat": "Person",
+"num": "2026-00022142",
+"loc": "1400 BLK W MAIN ST",
+"note": "Assault incident between several boys.",
+"lat": 47.85072,
+"lng": -121.98936
+},
+{
+"when": "2026-12-17T15:40:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022161",
+"loc": "13800 BLK FRYELANDS BLVD SE",
+"note": "Two vehicle collision.",
+"lat": 47.87211,
+"lng": -122.00846
+},
+{
+"when": "2026-12-17T16:20:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022166",
+"loc": "100 BLK E MAIN ST",
+"note": "Two vehicle collision.",
+"lat": 47.85572,
+"lng": -121.97065
+},
+{
+"when": "2026-12-17T17:32:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022172",
+"loc": "19100 BLK N KELSEY ST",
+"note": "Male and female trespassed.",
+"lat": 47.86418,
+"lng": -121.97608
+},
+{
+"when": "2026-12-17T19:11:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022178",
+"loc": "19600 BLK SR 2",
+"note": "Male trespassed.",
+"lat": 47.85861,
+"lng": -121.96801
+},
+{
+"when": "2026-12-17T20:17:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022179",
+"loc": "18800 BLK SR 2",
+"note": "Female trespassed.",
+"lat": 47.86096,
+"lng": -121.97835
+},
+{
+"when": "2026-12-17T21:10:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022181",
+"loc": "18800 BLK SR 2",
+"note": "Male cited for Criminal Trespass.",
+"lat": 47.86096,
+"lng": -121.97835
+},
+{
+"when": "2026-12-17T23:44:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022192",
+"loc": "W MAIN ST / PEARSON LN",
+"note": "Female cited for Driving While License Suspended.",
+"lat": 47.85029,
+"lng": -121.99897
+},
+{
+"when": "2026-12-18T00:38:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022194",
+"loc": "18900 BLK SR 2",
+"note": "Male cited for Criminal Trespass.",
+"lat": 47.86058,
+"lng": -121.97672
+},
+{
+"when": "2026-12-18T01:52:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022198",
+"loc": "19200 BLK SR 2",
+"note": "Male trespassed.",
+"lat": 47.85985,
+"lng": -121.97351
+},
+{
+"when": "2026-12-18T12:19:00",
+"type": "Malicious Mischief",
+"cat": "Property",
+"num": "2026-00022221",
+"loc": "300 BLK SHORT COLUMBIA ST",
+"note": "Male damaged greenhouse door.",
+"lat": 47.85538,
+"lng": -121.97442
+},
+{
+"when": "2026-12-18T12:25:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022223",
+"loc": "19900 BLK SR 2",
+"note": "Vehicle struck a pedestrian in a parking lot.",
+"lat": 47.85769,
+"lng": -121.96361
+},
+{
+"when": "2026-12-18T13:05:00",
+"type": "Theft",
+"cat": "Property",
+"num": "2026-00022225",
+"loc": "17300 BLK BEATON RD SE",
+"note": "Theft of solar panels and rain gear.",
+"lat": 47.86522,
+"lng": -121.99889
+},
+{
+"when": "2026-12-18T15:08:00",
+"type": "Theft",
+"cat": "Property",
+"num": "2026-00022230",
+"loc": "19600 BLK SR 2",
+"note": "Male booked into jail for Theft.",
+"lat": 47.85861,
+"lng": -121.96801
+},
+{
+"when": "2026-12-18T17:23:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022238",
+"loc": "19100 BLK TJERNE PL SE",
+"note": "Single vehicle collision.",
+"lat": 47.86138,
+"lng": -121.97266
+},
+{
+"when": "2026-12-18T18:58:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022251",
+"loc": "19600 BLK SR 2",
+"note": "Male trespassed.",
+"lat": 47.85861,
+"lng": -121.96801
+},
+{
+"when": "2026-12-18T19:15:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022252",
+"loc": "200 BLK N LEWIS ST",
+"note": "Female cited for Driving While License Suspended.",
+"lat": 47.85689,
+"lng": -121.97085
+},
+{
+"when": "2026-12-18T19:36:00",
+"type": "Assault",
+"cat": "Person",
+"num": "2026-00022254",
+"loc": "16700 BLK 177TH AVE SE",
+"note": "Inmate assaulted two corrections officers.",
+"lat": 47.84475,
+"lng": -121.99191
+},
+{
+"when": "2026-12-18T21:04:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022259",
+"loc": "BLUEBERRY LN SE / N KELSEY ST",
+"note": "Male cited for Driving While License Suspended.",
+"lat": 47.85888,
+"lng": -121.97735
+},
+{
+"when": "2026-12-18T22:40:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022262",
+"loc": "19800 BLK SR 2",
+"note": "Male cited for Reckless Driving.",
+"lat": 47.85802,
+"lng": -121.96542
+},
+{
+"when": "2026-12-19T05:36:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022271",
+"loc": "500 BLK E MAIN ST",
+"note": "Male trespassed.",
+"lat": 47.85737,
+"lng": -121.96564
+},
+{
+"when": "2026-12-19T10:27:00",
+"type": "DV",
+"cat": "Person",
+"num": "2026-00022280",
+"loc": "200 BLK S MADISON ST",
+"note": "Verbal argument between couple.",
+"lat": 47.8535,
+"lng": -121.97374
+},
+{
+"when": "2026-12-19T13:43:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022282",
+"loc": "15000 BLK N KELSEY ST",
+"note": "Two males trespassed.",
+"lat": 47.86418,
+"lng": -121.97608
+},
+{
+"when": "2026-12-19T15:50:00",
+"type": "DV",
+"cat": "Person",
+"num": "2026-00022284",
+"loc": "18700 BLK BLUEBERRY LN SE",
+"note": "Male booked into jail for Assault DV.",
+"lat": 47.85954,
+"lng": -121.9806
+},
+{
+"when": "2026-12-19T16:18:00",
+"type": "Person Lost/Found",
+"cat": "Other",
+"num": "2026-00022286",
+"loc": "17400 BLK W MAIN ST",
+"note": "Missing person report.",
+"lat": 47.84878,
+"lng": -122.00271
+},
+{
+"when": "2026-12-19T17:53:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022288",
+"loc": "13900 BLK FRYELANDS BLVD SE",
+"note": "Hit & run collision.",
+"lat": 47.87182,
+"lng": -122.00873
+},
+{
+"when": "2026-12-19T18:41:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022290",
+"loc": "13300 BLK CHAIN LAKE RD",
+"note": "Two vehicle collision.",
+"lat": 47.87676,
+"lng": -121.96396
+},
+{
+"when": "2026-12-19T18:59:00",
+"type": "Theft",
+"cat": "Property",
+"num": "2026-00022292",
+"loc": "19100 BLK N KELSEY ST",
+"note": "Male cited for Theft.",
+"lat": 47.86418,
+"lng": -121.97608
+},
+{
+"when": "2026-12-19T20:44:00",
+"type": "Disturbance",
+"cat": "Other",
+"num": "2026-00022300",
+"loc": "200 BLK E MAIN ST",
+"note": "Unknown male threw a drink at a female.",
+"lat": 47.85619,
+"lng": -121.96921
+},
+{
+"when": "2026-12-20T03:51:00",
+"type": "DUI",
+"cat": "Society",
+"num": "2026-00022325",
+"loc": "146TH ST SE / 167TH AVE SE",
+"note": "Male cited for Driving Under the Influence.",
+"lat": 47.86468,
+"lng": -122.00624
+},
+{
+"when": "2026-12-20T06:20:00",
+"type": "DV",
+"cat": "Person",
+"num": "2026-00022326",
+"loc": "19100 BLK SR 2",
+"note": "Verbal argument between couple.",
+"lat": 47.85985,
+"lng": -121.97351
+},
+{
+"when": "2026-12-21T06:14:00",
+"type": "Theft",
+"cat": "Property",
+"num": "2026-00022364",
+"loc": "600 BLK PARK LN",
+"note": "Theft of work equipment out of vehicle.",
+"lat": 47.85447,
+"lng": -121.98265
+},
+{
+"when": "2026-12-21T14:40:00",
+"type": "Paper Service",
+"cat": "Other",
+"num": "2026-00022419",
+"loc": "17100 BLK SAWYER ST SE",
+"note": "Court order service.",
+"lat": 47.86145,
+"lng": -122.00143
+},
+{
+"when": "2026-12-21T15:08:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022384",
+"loc": "19100 BLK N KELSEY ST",
+"note": "Male cited for Criminal Trespass.",
+"lat": 47.86418,
+"lng": -121.97608
+},
+{
+"when": "2026-12-21T17:03:00",
+"type": "Shoplift",
+"cat": "Property",
+"num": "2026-00022393",
+"loc": "18800 BLK SR 2",
+"note": "Male cited for Theft.",
+"lat": 47.86096,
+"lng": -121.97835
+},
+{
+"when": "2026-12-21T18:31:00",
+"type": "DV",
+"cat": "Person",
+"num": "2026-00022395",
+"loc": "16500 BLK 167TH ST SE",
+"note": "Verbal argument between couple.",
+"lat": 47.84662,
+"lng": -122.00908
+},
+{
+"when": "2026-12-21T18:46:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022396",
+"loc": "19100 BLK N KELSEY ST",
+"note": "Male cited for Criminal Trespass.",
+"lat": 47.86418,
+"lng": -121.97608
+},
+{
+"when": "2026-12-21T19:01:00",
+"type": "DV",
+"cat": "Person",
+"num": "2026-00022400",
+"loc": "100 BLK S FERRY AVE",
+"note": "Male booked into jail for Assault DV.",
+"lat": 47.85565,
+"lng": -121.96941
+},
+{
+"when": "2026-12-22T08:28:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022418",
+"loc": "19600 BLK SR 2",
+"note": "Male trespassed.",
+"lat": 47.85861,
+"lng": -121.96801
+},
+{
+"when": "2026-12-22T16:26:00",
+"type": "Suspicious",
+"cat": "Other",
+"num": "2026-00022440",
+"loc": "500 BLK E FREMONT ST",
+"note": "Argument between family members.",
+"lat": 47.85487,
+"lng": -121.96625
+},
+{
+"when": "2026-12-22T19:24:00",
+"type": "Assault",
+"cat": "Person",
+"num": "2026-00022447",
+"loc": "15000 BLK N KELSEY ST",
+"note": "Assault investigation.",
+"lat": 47.86418,
+"lng": -121.97608
+},
+{
+"when": "2026-12-22T21:57:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022456",
+"loc": "19500 BLK SR 2",
+"note": "Male cited for Driving While License Suspended.",
+"lat": 47.85911,
+"lng": -121.97027
 }
 ]
 }
