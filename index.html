@@ -974,7 +974,12 @@ const CRIME_SOURCES = [
     },
     async area(s, w, n, e, date, depth){
       const poly = `${s},${w}:${n},${w}:${n},${e}:${s},${e}`;
-      const r = await fetch(`https://data.police.uk/api/crimes-street/all-crime?date=${date}&poly=${poly}`);
+      let r;
+      for (let t = 0; t < 4; t++) {   // the API allows about 15 requests a second; back off when told to
+        r = await fetch(`https://data.police.uk/api/crimes-street/all-crime?date=${date}&poly=${poly}`);
+        if (r.status !== 429) break;
+        await new Promise(ok => setTimeout(ok, 1500 * (t + 1)));
+      }
       if (r.status === 503 && depth < 3) {   // more than 10,000 crimes: split in four
         const my = (s + n) / 2, mx = (w + e) / 2;
         return (await Promise.all([[s, w, my, mx], [s, mx, my, e], [my, w, n, mx], [my, mx, n, e]].map(q => this.area(...q, date, depth + 1)))).flat();
