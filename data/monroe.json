@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-29T22:16:36Z",
+"updated": "2026-12-30T22:15:02Z",
 "done": [
 "4254",
 "4255",
@@ -7,7 +7,8 @@
 "4265",
 "4266",
 "4267",
-"4281"
+"4281",
+"4282"
 ],
 "geo": {
 "17700 147TH ST SE": [
@@ -623,6 +624,67 @@
 "100 S FERRY AVE": [
 47.85565,
 -121.96941
+],
+"15900 KYLIE DR SE": [
+47.85302,
+-122.0006
+],
+"500 ROBERTS ST": [
+47.85174,
+-121.97597
+],
+"17300 W MAIN ST": [
+47.853,
+-121.97961
+],
+"17500 160TH ST SE": [
+47.85226,
+-121.99532
+],
+"17600 163RD PL SE": [
+47.84962,
+-121.994
+],
+"15200 WOODS CREEK RD": [
+47.859,
+-121.96568
+],
+"N SAMS ST / SHORT COLUMBIA ST No reports generated this day.": [
+47.85489,
+-121.97558
+],
+"100 N FERRY AVE": [
+47.85628,
+-121.96941
+],
+"COUNTRYMAN DR / W MAIN ST": [
+47.85147,
+-121.98727
+],
+"10400 59TH DR NE": null,
+"1300 W MAIN ST": [
+47.85082,
+-121.98822
+],
+"18700 SR 2": [
+47.86454,
+-121.98792
+],
+"13100 167TH AVE SE": [
+47.87949,
+-122.00761
+],
+"200 S KELSEY ST": [
+47.85217,
+-121.97727
+],
+"400 BUTLER ST": [
+47.8573,
+-121.96752
+],
+"16000 173RD AVE SE": [
+47.8514,
+-121.99903
 ]
 },
 "rows": [
@@ -3325,6 +3387,296 @@
 "note": "Male cited for Driving While License Suspended.",
 "lat": 47.85911,
 "lng": -121.97027
+},
+{
+"when": "2026-12-23T13:14:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022476",
+"loc": "14900 BLK CHAIN LAKE RD",
+"note": "Two vehicle collision.",
+"lat": 47.8627,
+"lng": -121.96938
+},
+{
+"when": "2026-12-23T13:15:00",
+"type": "Fraud",
+"cat": "Property",
+"num": "2026-00022477",
+"loc": "15900 BLK KYLIE DR SE",
+"note": "Report of fraudulent student loan.",
+"lat": 47.85302,
+"lng": -122.0006
+},
+{
+"when": "2026-12-24T09:41:00",
+"type": "Abuse of Person",
+"cat": "Other",
+"num": "2026-00022507",
+"loc": "500 BLK ROBERTS ST",
+"note": "Adult Protective Services referral.",
+"lat": 47.85174,
+"lng": -121.97597
+},
+{
+"when": "2026-12-24T12:11:00",
+"type": "Weapon",
+"cat": "Society",
+"num": "2026-00022513",
+"loc": "17300 BLK W MAIN ST",
+"note": "Found firearm turned in for safekeeping.",
+"lat": 47.853,
+"lng": -121.97961
+},
+{
+"when": "2026-12-24T17:38:00",
+"type": "DUI",
+"cat": "Society",
+"num": "2026-00022517",
+"loc": "17500 BLK 160TH ST SE",
+"note": "Assisted WSP with a DUI investigation.",
+"lat": 47.85226,
+"lng": -121.99532
+},
+{
+"when": "2026-12-24T18:31:00",
+"type": "Theft",
+"cat": "Property",
+"num": "2026-00022519",
+"loc": "17600 BLK 163RD PL SE",
+"note": "Theft of packages.",
+"lat": 47.84962,
+"lng": -121.994
+},
+{
+"when": "2026-12-25T11:03:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022531",
+"loc": "15200 BLK WOODS CREEK RD",
+"note": "Two vehicle collision.",
+"lat": 47.859,
+"lng": -121.96568
+},
+{
+"when": "2026-12-25T21:17:00",
+"type": "Order Violation",
+"cat": "Other",
+"num": "2026-00022541",
+"loc": "20300 BLK 132ND ST SE",
+"note": "Report of court order violation.",
+"lat": 47.87736,
+"lng": -121.96144
+},
+{
+"when": "2026-12-25T21:59:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022543",
+"loc": "16700 BLK 177TH AVE SE",
+"note": "Single vehicle collision involving a utility pole.",
+"lat": 47.84475,
+"lng": -121.99191
+},
+{
+"when": "2026-12-25T23:17:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022547",
+"loc": "N SAMS ST / SHORT COLUMBIA ST No reports generated this day.",
+"note": "Male cited for Driving While License Suspended.",
+"lat": 47.85489,
+"lng": -121.97558
+},
+{
+"when": "2026-12-27T00:59:00",
+"type": "Assault",
+"cat": "Person",
+"num": "2026-00022580",
+"loc": "100 BLK N FERRY AVE",
+"note": "Assault investigation.",
+"lat": 47.85628,
+"lng": -121.96941
+},
+{
+"when": "2026-12-27T03:57:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022582",
+"loc": "19800 BLK SR 2",
+"note": "Female cited for No Valid Driver's License.",
+"lat": 47.85802,
+"lng": -121.96542
+},
+{
+"when": "2026-12-27T13:27:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022600",
+"loc": "SR 2 / OLD OWEN RD",
+"note": "Hit & run collision.",
+"lat": 47.85844,
+"lng": -121.96286
+},
+{
+"when": "2026-12-27T15:43:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022609",
+"loc": "COUNTRYMAN DR / W MAIN ST",
+"note": "Female cited for Driving While License Suspended.",
+"lat": 47.85147,
+"lng": -121.98727
+},
+{
+"when": "2026-12-27T15:55:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022611",
+"loc": "300 BLK BUTLER ST",
+"note": "Male trespassed.",
+"lat": 47.85733,
+"lng": -121.96797
+},
+{
+"when": "2026-12-27T18:29:00",
+"type": "Warrant",
+"cat": "Society",
+"num": "2026-00022620",
+"loc": "19800 BLK SR 2",
+"note": "Female cited for No Valid Driver's License. Male booked into jail on Trespass and Theft warrants.",
+"lat": 47.85802,
+"lng": -121.96542
+},
+{
+"when": "2026-12-27T21:32:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022631",
+"loc": "400 BLK W COLUMBIA ST",
+"note": "Male cited for Driving While License Suspended.",
+"lat": 47.85535,
+"lng": -121.97874
+},
+{
+"when": "2026-12-27T21:58:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022633",
+"loc": "1300 BLK W MAIN ST",
+"note": "Female cited for Failure to Transfer Title.",
+"lat": 47.85082,
+"lng": -121.98822
+},
+{
+"when": "2026-12-27T22:52:00",
+"type": "Traffic",
+"cat": "Other",
+"num": "2026-00022636",
+"loc": "18700 BLK SR 2",
+"note": "Male cited for Driving While License Suspended and Operating a Vehicle Without Ignition Interlock.",
+"lat": 47.86454,
+"lng": -121.98792
+},
+{
+"when": "2026-12-27T23:13:00",
+"type": "Warrant",
+"cat": "Society",
+"num": "2026-00022642",
+"loc": "18700 BLK SR 2",
+"note": "Male booked into jail on DUI warrant.",
+"lat": 47.86454,
+"lng": -121.98792
+},
+{
+"when": "2026-12-28T06:56:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022650",
+"loc": "14900 BLK N KELSEY ST",
+"note": "Male trespassed.",
+"lat": 47.86129,
+"lng": -121.97727
+},
+{
+"when": "2026-12-28T10:45:00",
+"type": "DV",
+"cat": "Person",
+"num": "2026-00022657",
+"loc": "13100 BLK 167TH AVE SE",
+"note": "Verbal argument between family members.",
+"lat": 47.87949,
+"lng": -122.00761
+},
+{
+"when": "2026-12-28T15:01:00",
+"type": "Vehicle Recovery",
+"cat": "Other",
+"num": "2026-00022675",
+"loc": "200 BLK S KELSEY ST",
+"note": "Recovery of stolen trailer.",
+"lat": 47.85217,
+"lng": -121.97727
+},
+{
+"when": "2026-12-28T21:01:00",
+"type": "Theft",
+"cat": "Property",
+"num": "2026-00022690",
+"loc": "18900 BLK SR 2",
+"note": "Theft of iPhone 17.",
+"lat": 47.86058,
+"lng": -121.97672
+},
+{
+"when": "2026-12-29T17:00:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022735",
+"loc": "18000 BLK SR 2",
+"note": "Single vehicle collision.",
+"lat": 47.86507,
+"lng": -121.98953
+},
+{
+"when": "2026-12-29T17:23:00",
+"type": "Collision",
+"cat": "Other",
+"num": "2026-00022736",
+"loc": "SR 2 / N KELSEY ST",
+"note": "Two vehicle collision.",
+"lat": 47.86418,
+"lng": -121.97608
+},
+{
+"when": "2026-12-29T20:26:00",
+"type": "Trespass",
+"cat": "Society",
+"num": "2026-00022742",
+"loc": "400 BLK BUTLER ST",
+"note": "Male trespassed.",
+"lat": 47.8573,
+"lng": -121.96752
+},
+{
+"when": "2026-12-29T21:24:00",
+"type": "DV",
+"cat": "Person",
+"num": "2026-00022744",
+"loc": "16000 BLK 173RD AVE SE",
+"note": "Verbal argument between family members.",
+"lat": 47.8514,
+"lng": -121.99903
+},
+{
+"when": "2026-12-29T22:22:00",
+"type": "DV",
+"cat": "Person",
+"num": "2026-00022746",
+"loc": "16000 BLK 173RD AVE SE",
+"note": "Verbal argument between family members.",
+"lat": 47.8514,
+"lng": -121.99903
 }
 ]
 }
