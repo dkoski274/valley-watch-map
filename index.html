@@ -972,12 +972,12 @@ const CRIME_SOURCES = [
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return this.latest = (await r.json())[0].date;
     },
-    async box(s, w, n, e, date, depth){
+    async area(s, w, n, e, date, depth){
       const poly = `${s},${w}:${n},${w}:${n},${e}:${s},${e}`;
       const r = await fetch(`https://data.police.uk/api/crimes-street/all-crime?date=${date}&poly=${poly}`);
       if (r.status === 503 && depth < 3) {   // more than 10,000 crimes: split in four
         const my = (s + n) / 2, mx = (w + e) / 2;
-        return (await Promise.all([[s, w, my, mx], [s, mx, my, e], [my, w, n, mx], [my, mx, n, e]].map(q => this.box(...q, date, depth + 1)))).flat();
+        return (await Promise.all([[s, w, my, mx], [s, mx, my, e], [my, w, n, mx], [my, mx, n, e]].map(q => this.area(...q, date, depth + 1)))).flat();
       }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
@@ -993,7 +993,7 @@ const CRIME_SOURCES = [
         while (i < jobs.length) {
           const [y, x, d] = jobs[i++], T = this.T;
           try {
-            for (const c of await this.box(+(y * T).toFixed(4), +(x * T).toFixed(4), +((y + 1) * T).toFixed(4), +((x + 1) * T).toFixed(4), d, 0)) {
+            for (const c of await this.area(+(y * T).toFixed(4), +(x * T).toFixed(4), +((y + 1) * T).toFixed(4), +((x + 1) * T).toFixed(4), d, 0)) {
               const lat = +c.location.latitude, lng = +c.location.longitude, cat = this.cats[c.category];
               if (!cat || !isFinite(lat)) continue;   // anti-social behaviour isn't a crime, so it's left out
               out.push({lat, lng, city:'UK', type:cat[0], group:cat[1], desc:c.outcome_status ? 'Outcome: ' + c.outcome_status.category : '', addr:(c.location.street && c.location.street.name) || '', when:Date.parse(c.month + '-15T12:00'), monthOnly:true, sev:'', area:''});
@@ -1480,8 +1480,9 @@ async function loadFC(){
     }));
     if (!ok) { box.innerHTML = '<p class="note">Relay not answering, retrying in a minute.</p>'; return; }
     fcRows = [...all.values()].map(a => ({a, p:fcProject(a), i:aircraftInfo(a)}));
-    const inbound = fcRows.filter(r => r.p.to).sort((x, y) => x.p.min - y.p.min);
-    const over = fcRows.filter(r => !r.p.to && r.p.here);
+    // within 30 nm of the coast is usually local base traffic, so it's listed with the planes already there
+    const inbound = fcRows.filter(r => r.p.to && r.p.nm >= 30).sort((x, y) => x.p.min - y.p.min);
+    const over = fcRows.filter(r => !inbound.includes(r) && (r.p.here || r.p.to));
     fcLayer.clearLayers();
     for (const r of inbound.concat(over)) {
       const {a, p, i} = r, name = i.call || i.reg || a.hex;
@@ -1489,9 +1490,9 @@ async function loadFC(){
       if (p.to) L.polyline([[a.lat, a.lon], p.at], {color:'#5c7c2a', weight:2, dashArray:'6 6', opacity:.8, interactive:false}).addTo(fcLayer);
     }
     const alt = a => a.alt_baro === 'ground' ? 'on the ground' : a.alt_baro != null ? `${(+a.alt_baro).toLocaleString()} ft` : 'altitude unknown';
-    const item = ({a, p, i}) => `<button class="fc" data-hex="${esc(a.hex)}"><b>${esc(i.call || i.reg || a.hex)}</b> · ${esc(i.typeName)}<small>${p.to ? `Toward ${p.to}${p.here ? ' from over ' + p.here : ''}: ${p.nm} nm, about ${p.min} min` : 'Over ' + p.here} · ${alt(a)} · ${a.gs != null ? Math.round(a.gs) + ' kt' : 'speed unknown'}</small></button>`;
+    const item = ({a, p, i}) => `<button class="fc" data-hex="${esc(a.hex)}"><b>${esc(i.call || i.reg || a.hex)}</b> · ${esc(i.typeName)}<small>${p.to ? `Toward ${p.to}${p.here ? ' from over ' + p.here : ''}: ${p.nm} nm, about ${p.min} min` : p.here ? 'Over ' + p.here : 'Just off ' + p.to} · ${alt(a)} · ${a.gs != null ? Math.round(a.gs) + ' kt' : 'speed unknown'}</small></button>`;
     box.innerHTML = `<h4>Headed toward Florida or Cuba (${inbound.length})</h4>` + (inbound.map(item).join('') || '<p class="note">None right now.</p>') +
-      `<h4>Already over Florida or Cuba (${over.length})</h4>` + (over.map(item).join('') || '<p class="note">None right now.</p>') +
+      `<h4>Over or just off Florida or Cuba (${over.length})</h4>` + (over.map(item).join('') || '<p class="note">None right now.</p>') +
       `<p class="note">${all.size} military aircraft broadcasting in the region · updated ${hhmm(new Date())}. Direction is from each plane's current heading, not a filed destination, and many military flights don't broadcast at all. Local training flights near Florida bases show up too.</p>`;
   } finally { fcBusy = false; }
 }
