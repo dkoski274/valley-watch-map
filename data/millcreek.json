@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-29T22:49:10Z",
+"updated": "2026-12-30T22:54:35Z",
 "done": [
 "https://millcreekwa.gov/sites/default/files/2025-12/11-21-25-11-27-25-blotter.pdf",
 "https://millcreekwa.gov/sites/default/files/2025-12/11-28-25-12-04-25-blotter.pdf",
@@ -1267,66 +1267,6 @@
 ]
 },
 "rows": [
-{
-"when": "2025-11-24T02:25:00",
-"type": "DUI",
-"cat": "Society",
-"num": "2025-00020961",
-"loc": "23600 BLK HWY 99",
-"note": "Officers assisted Edmonds Police Department in translating into Spanish for the processing of their DUI arrest.",
-"lat": 47.8633,
-"lng": -122.21868
-},
-{
-"when": "2025-11-24T02:51:00",
-"type": "Warrant arrest",
-"cat": "Society",
-"num": "2025-00020960",
-"loc": "1100 BLK BOTHELL EVERETT HWY",
-"note": "Officers conducted a traffic stop near the 1100 block of Bothell-Everett Highway. A warrant subject was arrested and booked into Snohomish County Jail.",
-"lat": 47.85589,
-"lng": -122.21843
-},
-{
-"when": "2025-11-24T08:08:00",
-"type": "Theft",
-"cat": "Property",
-"num": "2025-00020978",
-"loc": "3400 BLK 132ND ST SE",
-"note": "Officers responded to a report of a suspicious package in the 3400 block of 132nd Street SE.",
-"lat": 47.8779,
-"lng": -122.18661
-},
-{
-"when": "2025-11-24T10:27:00",
-"type": "Traffic crime",
-"cat": "Society",
-"num": "2025-00020987",
-"loc": "3300 BLK 132ND ST SE",
-"note": "Mill Creek Police Officer arrested one female in the 3300 block of 132nd Street SE for DWLS 3rd.",
-"lat": 47.87791,
-"lng": -122.18783
-},
-{
-"when": "2025-11-24T11:29:00",
-"type": "Vehicle prowl",
-"cat": "Property",
-"num": "2025-00020994",
-"loc": "4000 BLK 132ND ST SE",
-"note": "Officers took a report of a vehicle prowl and theft incident in the 4000 block of 132nd Street SE.",
-"lat": 47.87783,
-"lng": -122.1787
-},
-{
-"when": "2025-11-24T16:50:00",
-"type": "Theft",
-"cat": "Property",
-"num": "2025-00021015",
-"loc": "3400 BLK 132ND ST SE",
-"note": "Officers investigated a theft that occurred in the 3400 block of 132nd Street SE.",
-"lat": 47.8779,
-"lng": -122.18661
-},
 {
 "when": "2025-11-25T13:23:00",
 "type": "Traffic crime",
