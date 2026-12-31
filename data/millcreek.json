@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-30T22:54:35Z",
+"updated": "2026-12-31T22:48:32Z",
 "done": [
 "https://millcreekwa.gov/sites/default/files/2025-12/11-21-25-11-27-25-blotter.pdf",
 "https://millcreekwa.gov/sites/default/files/2025-12/11-28-25-12-04-25-blotter.pdf",
@@ -1267,46 +1267,6 @@
 ]
 },
 "rows": [
-{
-"when": "2025-11-25T13:23:00",
-"type": "Traffic crime",
-"cat": "Society",
-"num": "2025-00021069",
-"loc": "13500 BLK BOTHELL EVERETT HWY",
-"note": "Mill Creek Police Officer arrested one female for DWLS 3rd in the 13500 block of Bothell-Everett Highway.",
-"lat": 47.87508,
-"lng": -122.21404
-},
-{
-"when": "2025-11-25T14:42:00",
-"type": "Burglary",
-"cat": "Property",
-"num": "2025-00021076",
-"loc": "13500 BLK NORTH CREEK DR",
-"note": "Officers responded to a burglary in the 13500 block of North Creek Drive.",
-"lat": 47.8762,
-"lng": -122.21827
-},
-{
-"when": "2025-11-25T22:12:00",
-"type": "Assault / domestic",
-"cat": "Person",
-"num": "2025-00021085",
-"loc": "1300 BLK 141ST ST SE",
-"note": "Officers responded to physical domestic violence near the 1300 block of 141st Street SE. A 52-year-old male was arrested and booked into the Snohomish County Jail.",
-"lat": 47.87013,
-"lng": -122.21473
-},
-{
-"when": "2025-11-25T23:40:00",
-"type": "Assault / domestic",
-"cat": "Person",
-"num": "2025-00021087",
-"loc": "14700 BLK MAIN ST",
-"note": "Officers responded to a domestic disturbance in the 14700 block of Main Street. A female was arrested.",
-"lat": 47.86439,
-"lng": -122.2204
-},
 {
 "when": "2025-11-26T07:39:00",
 "type": "Theft",
