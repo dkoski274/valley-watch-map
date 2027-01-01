@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-31T22:48:32Z",
+"updated": "2027-01-01T22:51:42Z",
 "done": [
 "https://millcreekwa.gov/sites/default/files/2025-12/11-21-25-11-27-25-blotter.pdf",
 "https://millcreekwa.gov/sites/default/files/2025-12/11-28-25-12-04-25-blotter.pdf",
@@ -97,7 +97,8 @@
 "2026-11-12",
 "2026-11-19",
 "2026-11-26",
-"2026-12-03"
+"2026-12-03",
+"2026-12-10"
 ],
 "geo": {
 "8600 I5 SB": null,
@@ -1267,26 +1268,6 @@
 ]
 },
 "rows": [
-{
-"when": "2025-11-26T07:39:00",
-"type": "Theft",
-"cat": "Property",
-"num": "2025-00021092",
-"loc": "16000 BLK MILL CREEK BLVD",
-"note": "Mill Creek Officers were notified of a theft that occurred overnight in the 16000 block of Mill Creek Boulevard.",
-"lat": 47.85213,
-"lng": -122.221
-},
-{
-"when": "2025-11-26T10:59:00",
-"type": "Traffic crime",
-"cat": "Society",
-"num": "2025-00021106",
-"loc": "15300 BLK VILLAGE GREEN DR",
-"note": "A member of the Mill Creek Traffic Unit stopped a vehicle for speeding in the 15300 block of Village Green Drive. A 40-year-old Mill Creek female was cited and released for DWLS 3rd Degree.",
-"lat": 47.85942,
-"lng": -122.19642
-},
 {
 "when": "2025-11-28T01:41:00",
 "type": "Vandalism",
